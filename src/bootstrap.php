@@ -122,6 +122,28 @@ function handle_api_request(): void
             return;
         }
 
+        if ($action === 'account' && $method === 'GET') {
+            $studentId = require_student();
+            $statement = $db->prepare('SELECT id, name, email, created_at FROM students WHERE id = ?');
+            $statement->execute([$studentId]);
+            $student = $statement->fetch();
+            if (!$student) {
+                throw new RuntimeException('Hesap bulunamadı.', 404);
+            }
+
+            $statement = $db->prepare(
+                'SELECT c.title AS course_title, qa.score, qa.total_questions, qa.attempted_at
+                 FROM quiz_attempts qa
+                 INNER JOIN courses c ON c.id = qa.course_id
+                 WHERE qa.student_id = ?
+                 ORDER BY qa.attempted_at DESC, qa.id DESC
+                 LIMIT 10'
+            );
+            $statement->execute([$studentId]);
+            json_response(['account' => $student, 'attempts' => $statement->fetchAll()]);
+            return;
+        }
+
         $input = api_input();
 
         if ($action === 'register' && $method === 'POST') {

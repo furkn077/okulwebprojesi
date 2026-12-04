@@ -25,6 +25,7 @@ function toast(message) {
 function updateHeader() {
     $("#user-name").hidden = !state.user;
     $("#user-name").textContent = state.user ? `Merhaba, ${state.user.name.split(" ")[0]}` : "";
+    $("#account-button").hidden = !state.user;
     $("#login-button").hidden = Boolean(state.user);
     $("#register-button").hidden = Boolean(state.user);
     $("#logout-button").hidden = !state.user;
@@ -70,6 +71,46 @@ function setAuthMode(mode) {
 function openAuth(mode) {
     setAuthMode(mode);
     openDialog($("#auth-dialog"));
+}
+
+function formatAccountDate(value) {
+    const date = new Date(String(value).replace(" ", "T"));
+    return Number.isNaN(date.getTime())
+        ? escapeHtml(value)
+        : new Intl.DateTimeFormat("tr-TR", { dateStyle: "medium", timeStyle: "short" }).format(date);
+}
+
+function renderAccount(account, attempts) {
+    const attemptList = attempts.length
+        ? `<ul class="account-attempts">${attempts.map((attempt) => `
+            <li class="account-attempt">
+                <span><strong>${escapeHtml(attempt.course_title)}</strong><small>${formatAccountDate(attempt.attempted_at)}</small></span>
+                <span class="account-score">${Number(attempt.score)}<small> / 100</small></span>
+            </li>`).join("")}</ul>`
+        : '<p class="account-empty">Henüz sınav çözmedin. Bir ders açıp mini sınavını deneyebilirsin.</p>';
+
+    $("#account-content").innerHTML = `
+        <div class="eyebrow">ÖĞRENME ALANIN</div>
+        <h2 id="account-title">Hesabım</h2>
+        <dl class="account-details">
+            <div><dt>Ad soyad</dt><dd>${escapeHtml(account.name)}</dd></div>
+            <div><dt>E-posta</dt><dd>${escapeHtml(account.email)}</dd></div>
+            <div><dt>Üyelik tarihi</dt><dd>${formatAccountDate(account.created_at)}</dd></div>
+        </dl>
+        <h3 class="account-section-title">Son sınavların</h3>
+        ${attemptList}`;
+}
+
+async function openAccount() {
+    const content = $("#account-content");
+    content.innerHTML = '<p>Hesap bilgileri yükleniyor...</p>';
+    openDialog($("#account-dialog"));
+    try {
+        const { account, attempts } = await api("account");
+        renderAccount(account, attempts);
+    } catch (error) {
+        content.innerHTML = `<p class="form-error" role="alert">${escapeHtml(error.message)}</p>`;
+    }
 }
 
 function renderLesson(course) {
@@ -139,6 +180,7 @@ $("#login-button").addEventListener("click", () => openAuth("login"));
 $("#register-button").addEventListener("click", () => openAuth("register"));
 $("#hero-register").addEventListener("click", () => openAuth("register"));
 $("#switch-auth").addEventListener("click", () => setAuthMode(state.authMode === "register" ? "login" : "register"));
+$("#account-button").addEventListener("click", openAccount);
 $("#logout-button").addEventListener("click", async () => {
     try {
         await api("logout", { method: "POST", body: {} });

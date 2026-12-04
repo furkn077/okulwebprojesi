@@ -33,6 +33,9 @@ if (isset($_GET['action'])) {
         </nav>
         <div class="topbar-actions">
             <span id="user-name" class="user-name" hidden></span>
+            <button id="account-button" class="account-button" type="button" aria-label="Hesabım" title="Hesabım" hidden>
+                <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"></circle><path d="M5.5 20a6.5 6.5 0 0 1 13 0"></path></svg>
+            </button>
             <button id="login-button" class="button button-quiet" type="button">Giriş yap</button>
             <button id="register-button" class="button button-dark" type="button">Ücretsiz kayıt ol <span aria-hidden="true">↗</span></button>
             <button id="logout-button" class="button button-quiet" type="button" hidden>Çıkış</button>
@@ -117,6 +120,13 @@ if (isset($_GET['action'])) {
             <button id="auth-submit" class="button button-dark button-full" type="submit">Ücretsiz kayıt ol <span aria-hidden="true">↗</span></button>
             <p class="switch-auth"><span id="switch-copy">Zaten hesabın var mı?</span> <button id="switch-auth" type="button">Giriş yap</button></p>
         </form>
+    </dialog>
+
+    <dialog id="account-dialog" class="modal">
+        <section class="modal-card account-modal" aria-labelledby="account-title">
+            <button class="modal-close" type="button" data-close aria-label="Kapat">×</button>
+            <div id="account-content"><p>Hesap bilgileri yükleniyor...</p></div>
+        </section>
     </dialog>
 
     <dialog id="lesson-dialog" class="modal">

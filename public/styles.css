@@ -153,6 +153,26 @@ footer { min-height: 68px; display: flex; align-items: center; justify-content: 
 .toast.visible { transform: translateY(0); opacity: 1; }
 [hidden] { display: none !important; }
 
+.account-button { width: 40px; height: 40px; display: grid; place-items: center; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: white; color: #514d69; transition: background .18s ease, border-color .18s ease; }
+.account-button:hover { border-color: #c9bdf1; background: #f5f2ff; }
+.account-button:focus-visible { outline: 3px solid #dcd3fb; outline-offset: 2px; }
+.account-button svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.7; }
+.account-modal { width: min(560px, calc(100vw - 32px)); }
+.account-modal h2 { margin-bottom: 20px; }
+.account-details { margin: 0; border: 1px solid var(--line); border-radius: 11px; }
+.account-details > div { display: grid; grid-template-columns: 135px 1fr; gap: 12px; padding: 13px 15px; }
+.account-details > div + div { border-top: 1px solid var(--line); }
+.account-details dt { color: var(--muted); font-size: 13px; }
+.account-details dd { margin: 0; overflow-wrap: anywhere; font-size: 14px; font-weight: 600; }
+.account-section-title { margin: 25px 0 10px; font-size: 17px; }
+.account-attempts { margin: 0; padding: 0; list-style: none; }
+.account-attempt { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; border-top: 1px solid var(--line); }
+.account-attempt > span:first-child { display: grid; gap: 4px; }
+.account-attempt strong { font-size: 14px; }
+.account-attempt small { color: var(--muted); font-size: 12px; }
+.account-score { flex: 0 0 auto; color: var(--purple); font: 800 20px "Manrope", sans-serif; }
+.account-empty { margin: 0; padding: 15px; border-radius: 10px; background: #f7f5ff; color: var(--muted); font-size: 14px; line-height: 1.6; }
+
 @media (max-width: 760px) {
     .topbar, main, footer { width: min(100% - 36px, 540px); }
     .topbar { height: 70px; }
@@ -192,4 +212,63 @@ footer { min-height: 68px; display: flex; align-items: center; justify-content: 
     .course-card-footer { gap: 4px; font-size: 8px; }
     .course-link { font-size: 8px; }
     .modal-card { padding: 27px 21px; }
+}
+
+/* Increase the small fixed-size labels and copy for comfortable reading at 100% zoom. */
+.desktop-nav a, .user-name { font-size: 15px; }
+.button { font-size: 14px; }
+.eyebrow { font-size: 10px; }
+.hero-description { font-size: 15px; }
+.social-proof { font-size: 12px; }
+.study-card { width: 300px; padding: 22px; }
+.study-card-head { font-size: 10px; }
+.study-title { font-size: 22px; }
+.progress-label { font-size: 11px; }
+.study-course strong { font-size: 12px; }
+.study-course small { font-size: 10px; }
+.floating-note strong { font-size: 11px; }
+.floating-note small { font-size: 10px; }
+.benefit-strip strong { font-size: 13px; }
+.benefit-strip small { font-size: 11px; }
+.section-heading p, .ai-banner p { font-size: 13px; }
+.text-link, .course-link { font-size: 12px; }
+.course-category { font-size: 10px; }
+.course-card h3 { font-size: 16px; }
+.course-card p { min-height: 44px; font-size: 11px; }
+.course-card-footer { font-size: 11px; }
+.ai-banner h2 { font-size: 21px; }
+footer { font-size: 11px; }
+.modal-card > p { font-size: 13px; }
+.modal-card form > label, .modal-card > label { font-size: 12px; }
+.modal-card input:not([type=radio]), .modal-card textarea { font-size: 14px; }
+.switch-auth { font-size: 12px !important; }
+.lesson-item h3 { font-size: 15px; }
+.lesson-item span { font-size: 11px; }
+.lesson-item p { font-size: 14px; }
+.quiz-question legend { font-size: 14px; }
+.quiz-option { font-size: 13px; }
+.ai-answer { font-size: 14px; }
+.toast { font-size: 13px; }
+.empty-state small { font-size: 12px; }
+.form-error { font-size: 12px !important; }
+.note-top { top: -20px; }
+.note-bottom { bottom: -40px; }
+
+@media (max-width: 760px) {
+    .button { font-size: 13px; }
+    .user-name { font-size: 12px; }
+    .topbar-actions { gap: 6px; }
+    .account-button { width: 36px; height: 36px; }
+    .note-top { top: 5px; }
+    .note-bottom { bottom: -25px; }
+    .hero-visual { min-height: 380px; }
+}
+
+@media (max-width: 420px) {
+    .topbar-actions .button-dark { font-size: 10px; }
+    .course-link { font-size: 10px; }
+    .course-card-footer { font-size: 10px; }
+    .course-card h3 { font-size: 15px; }
+    .account-details > div { grid-template-columns: 1fr; gap: 5px; }
+    .orbit-two { width: 330px; height: 330px; }
 }
