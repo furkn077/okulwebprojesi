@@ -9,6 +9,10 @@ Türkçe bir online öğrenme platformu için ilk çalışan ürün iskeleti: ö
 3. **Yapay zekâ:** OpenAI uyumlu sohbet API'sine sunucu tarafı bağlantı. API anahtarı eklenince çalışır; anahtar olmadan eksik kurulum kullanıcıya açıkça bildirilir.
 4. **Sonraki geliştirme adımları:** Yönetici paneli ve yeni ders/soru ekleme, öğrenci ilerleme ekranı, parola sıfırlama, üretim ortamı güvenlik/dağıtım ayarları.
 
+## Konu soru havuzları
+
+Her konuya ait 40 soru `database/question-pools/<ders-id>-<konu-slug>.json` dosyasında tutulur. Her soru `prompt`, dört elemanlı `options` ve sıfır tabanlı `correct_option` alanlarını içerir. Sınav başına havuzdan rastgele 20 soru seçilir; doğru yanıt anahtarı tarayıcıya gönderilmez.
+
 ## Gereksinimler
 
 - PHP 8.1 veya üzeri; `pdo_mysql`, `mbstring`, `curl` eklentileri etkin.

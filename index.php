@@ -33,12 +33,28 @@ if (isset($_GET['action'])) {
         </nav>
         <div class="topbar-actions">
             <span id="user-name" class="user-name" hidden></span>
-            <button id="account-button" class="account-button" type="button" aria-label="Hesabım" title="Hesabım" hidden>
+            <div class="account-control" id="account-control" hidden>
+                <button id="account-button" class="account-button" type="button" aria-label="Hesabım menüsünü aç" title="Hesabım" aria-haspopup="true" aria-expanded="false" aria-controls="account-menu">
                 <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"></circle><path d="M5.5 20a6.5 6.5 0 0 1 13 0"></path></svg>
-            </button>
+                </button>
+                <div id="account-menu" class="account-menu" role="menu" aria-label="Hesap menüsü" hidden>
+                    <div class="account-menu-profile">
+                        <span id="account-avatar" class="account-avatar" aria-hidden="true"></span>
+                        <span><strong id="account-menu-name"></strong><small>ÖğrenAI hesabı</small></span>
+                    </div>
+                    <button class="account-menu-item" type="button" role="menuitem" data-account-view="details">
+                        <span class="account-menu-icon" aria-hidden="true">◎</span> Hesap bilgisi
+                    </button>
+                    <button class="account-menu-item" type="button" role="menuitem" data-account-view="settings">
+                        <span class="account-menu-icon" aria-hidden="true">⚙</span> Ayarlar
+                    </button>
+                    <button id="logout-button" class="account-menu-item account-menu-logout" type="button" role="menuitem">
+                        <span class="account-menu-icon" aria-hidden="true">↪</span> Oturumu kapat
+                    </button>
+                </div>
+            </div>
             <button id="login-button" class="button button-quiet" type="button">Giriş yap</button>
             <button id="register-button" class="button button-dark" type="button">Ücretsiz kayıt ol <span aria-hidden="true">↗</span></button>
-            <button id="logout-button" class="button button-quiet" type="button" hidden>Çıkış</button>
         </div>
     </header>
 
@@ -124,6 +140,7 @@ if (isset($_GET['action'])) {
 
     <dialog id="account-dialog" class="modal">
         <section class="modal-card account-modal" aria-labelledby="account-title">
+            <button class="account-back" id="account-back" type="button"><span aria-hidden="true">←</span> Hesap menüsü</button>
             <button class="modal-close" type="button" data-close aria-label="Kapat">×</button>
             <div id="account-content"><p>Hesap bilgileri yükleniyor...</p></div>
         </section>
@@ -133,6 +150,13 @@ if (isset($_GET['action'])) {
         <div class="modal-card lesson-modal">
             <button class="modal-close" type="button" data-close aria-label="Kapat">×</button>
             <div id="lesson-content"></div>
+        </div>
+    </dialog>
+
+    <dialog id="lesson-video-dialog" class="modal">
+        <div class="modal-card lesson-video-modal">
+            <button class="modal-close" type="button" data-close aria-label="Kapat">×</button>
+            <div id="lesson-video-content"></div>
         </div>
     </dialog>
 

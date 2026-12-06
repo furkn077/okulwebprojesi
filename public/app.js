@@ -25,10 +25,12 @@ function toast(message) {
 function updateHeader() {
     $("#user-name").hidden = !state.user;
     $("#user-name").textContent = state.user ? `Merhaba, ${state.user.name.split(" ")[0]}` : "";
-    $("#account-button").hidden = !state.user;
+    $("#account-control").hidden = !state.user;
+    $("#account-menu-name").textContent = state.user ? state.user.name : "";
+    $("#account-avatar").textContent = state.user ? state.user.name.trim().charAt(0).toLocaleUpperCase("tr-TR") : "";
     $("#login-button").hidden = Boolean(state.user);
     $("#register-button").hidden = Boolean(state.user);
-    $("#logout-button").hidden = !state.user;
+    if (!state.user) closeAccountMenu();
 }
 
 function renderCourses() {
@@ -90,19 +92,139 @@ function renderAccount(account, attempts) {
         : '<p class="account-empty">Henüz sınav çözmedin. Bir ders açıp mini sınavını deneyebilirsin.</p>';
 
     $("#account-content").innerHTML = `
-        <div class="eyebrow">ÖĞRENME ALANIN</div>
-        <h2 id="account-title">Hesabım</h2>
+        <div class="eyebrow">HESAP BİLGİLERİ</div>
+        <h2 id="account-title">Hesap bilgisi</h2>
         <dl class="account-details">
             <div><dt>Ad soyad</dt><dd>${escapeHtml(account.name)}</dd></div>
             <div><dt>E-posta</dt><dd>${escapeHtml(account.email)}</dd></div>
             <div><dt>Üyelik tarihi</dt><dd>${formatAccountDate(account.created_at)}</dd></div>
+            <div><dt>Şifre</dt><dd>Gizli tutulur · yalnızca şifrelenmiş özeti saklanır</dd></div>
         </dl>
         <h3 class="account-section-title">Son sınavların</h3>
         ${attemptList}`;
 }
 
-async function openAccount() {
+function openAccountMenu() {
+    const menu = $("#account-menu");
+    const button = $("#account-button");
+    const willOpen = menu.hidden;
+    menu.hidden = !willOpen;
+    button.setAttribute("aria-expanded", String(willOpen));
+}
+
+function closeAccountMenu() {
+    const menu = $("#account-menu");
+    const button = $("#account-button");
+    if (!menu || !button) return;
+    menu.hidden = true;
+    button.setAttribute("aria-expanded", "false");
+}
+
+async function openAccountView(view) {
+    closeAccountMenu();
     const content = $("#account-content");
+    if (view === "settings") {
+        content.innerHTML = `
+            <div class="eyebrow">HESAP TERCİHLERİ</div>
+            <h2 id="account-title">Ayarlar</h2>
+            <p class="account-intro">Profil bilgilerini ve şifre güvenliğini buradan yönetebilirsin.</p>
+            <section class="settings-section settings-profile" aria-labelledby="profile-settings-title">
+                <h3 id="profile-settings-title">Profil bilgileri</h3>
+                <p>Adını, soyadını ve e-posta adresini güncelle.</p>
+                <form id="update-account-form" class="settings-form">
+                    <label>Ad<input name="firstName" type="text" autocomplete="given-name" maxlength="100" required></label>
+                    <label>Soyad<input name="lastName" type="text" autocomplete="family-name" maxlength="100" required></label>
+                    <label class="settings-email-field">E-posta adresi<input name="email" type="email" autocomplete="email" maxlength="190" required></label>
+                    <p id="profile-error" class="form-error" role="alert"></p>
+                    <button class="button button-dark button-full" type="submit" disabled>Profil bilgilerini kaydet</button>
+                </form>
+            </section>
+            <section class="settings-section settings-security" aria-labelledby="password-settings-title">
+                <h3 id="password-settings-title">Şifre ve güvenlik</h3>
+                <p>Hesabını güvende tutmak için güçlü ve benzersiz bir şifre kullan.</p>
+                <form id="change-password-form" class="settings-form">
+                    <label>Mevcut şifre<input name="currentPassword" type="password" autocomplete="current-password" required></label>
+                    <label>Yeni şifre<input name="newPassword" type="password" autocomplete="new-password" minlength="8" required></label>
+                    <label>Yeni şifreyi tekrar gir<input name="confirmPassword" type="password" autocomplete="new-password" minlength="8" required></label>
+                    <p id="password-error" class="form-error" role="alert"></p>
+                    <button class="button button-dark button-full" type="submit">Şifreyi güncelle</button>
+                </form>
+            </section>`;
+        const accountForm = $("#update-account-form");
+        const nameParts = state.user.name.trim().split(/\s+/);
+        accountForm.elements.firstName.value = nameParts.shift() || "";
+        accountForm.elements.lastName.value = nameParts.join(" ");
+        const accountSubmit = accountForm.querySelector('button[type="submit"]');
+        (async () => {
+            try {
+                const { account } = await api("account");
+                if (!accountForm.isConnected) return;
+                const savedNameParts = account.name.trim().split(/\s+/);
+                accountForm.elements.firstName.value = savedNameParts.shift() || "";
+                accountForm.elements.lastName.value = savedNameParts.join(" ");
+                accountForm.elements.email.value = account.email;
+                accountSubmit.disabled = false;
+            } catch (error) {
+                if (accountForm.isConnected) $("#profile-error").textContent = error.message;
+            }
+        })();
+        accountForm.addEventListener("submit", async (event) => {
+            event.preventDefault();
+            const submit = accountForm.querySelector('button[type="submit"]');
+            submit.disabled = true;
+            $("#profile-error").textContent = "";
+            try {
+                const { user } = await api("update-account", {
+                    method: "POST",
+                    body: {
+                        name: [accountForm.elements.firstName.value, accountForm.elements.lastName.value]
+                            .map((part) => part.trim())
+                            .filter(Boolean)
+                            .join(" "),
+                        email: accountForm.elements.email.value.trim(),
+                    },
+                });
+                state.user = user;
+                updateHeader();
+                toast("Profil bilgilerin güncellendi.");
+            } catch (error) {
+                $("#profile-error").textContent = error.message;
+            } finally {
+                submit.disabled = false;
+            }
+        });
+        $("#change-password-form").addEventListener("submit", async (event) => {
+            event.preventDefault();
+            const form = event.currentTarget;
+            const formData = new FormData(form);
+            const newPassword = String(formData.get("newPassword") || "");
+            if (newPassword !== formData.get("confirmPassword")) {
+                $("#password-error").textContent = "Yeni şifreler eşleşmiyor.";
+                return;
+            }
+            const submit = form.querySelector('button[type="submit"]');
+            submit.disabled = true;
+            $("#password-error").textContent = "";
+            try {
+                await api("change-password", {
+                    method: "POST",
+                    body: {
+                        currentPassword: formData.get("currentPassword"),
+                        newPassword,
+                    },
+                });
+                form.reset();
+                toast("Şifren başarıyla güncellendi.");
+            } catch (error) {
+                $("#password-error").textContent = error.message;
+            } finally {
+                submit.disabled = false;
+            }
+        });
+        openDialog($("#account-dialog"));
+        return;
+    }
+
     content.innerHTML = '<p>Hesap bilgileri yükleniyor...</p>';
     openDialog($("#account-dialog"));
     try {
@@ -121,18 +243,52 @@ function renderLesson(course) {
         ${course.lessons.map((lesson, index) => `
             <article class="lesson-item">
                 <div class="lesson-number">${index + 1}</div>
-                <div><h3>${escapeHtml(lesson.title)}</h3><span>${Number(lesson.duration_minutes)} dk konu anlatımı</span><p>${escapeHtml(lesson.content)}</p></div>
+                <div class="lesson-body">
+                    <h3>${escapeHtml(lesson.title)}</h3>
+                    <span>${Number(lesson.duration_minutes)} dk konu anlatımı</span>
+                    <div class="lesson-actions">
+                        <button class="lesson-action lesson-video-action" type="button" data-lesson-video="${index}"><span aria-hidden="true">▶</span> Ders videosuna başla</button>
+                        <button class="lesson-action lesson-quiz-action" type="button" data-lesson-quiz="${Number(lesson.id)}"><span aria-hidden="true">✓</span> Soru çözmeye başla</button>
+                    </div>
+                </div>
             </article>`).join("")}
-        <button class="button button-dark button-full" id="start-quiz" type="button">Bilgini sınavla ölç <span aria-hidden="true">↗</span></button>`;
-    $("#start-quiz").addEventListener("click", () => {
-        $("#lesson-dialog").close();
-        if (!state.user) {
-            openAuth("register");
-            toast("Sınava başlamak için ücretsiz hesap oluştur.");
-            return;
-        }
-        openQuiz(course.id, course.title);
+        ${course.lessons.length ? "" : '<p class="empty-state">Bu ders için henüz konu eklenmemiş.</p>'}`;
+
+    $("#lesson-content").querySelectorAll("[data-lesson-video]").forEach((button) => {
+        button.addEventListener("click", () => {
+            const lesson = course.lessons[Number(button.dataset.lessonVideo)];
+            if (lesson) openLessonVideo(lesson);
+        });
     });
+    $("#lesson-content").querySelectorAll("[data-lesson-quiz]").forEach((button) => {
+        button.addEventListener("click", () => {
+            const lesson = course.lessons.find((item) => Number(item.id) === Number(button.dataset.lessonQuiz));
+            if (!lesson) return;
+            $("#lesson-dialog").close();
+            if (!state.user) {
+                openAuth("register");
+                toast("Soru çözmek için önce ücretsiz hesap oluştur.");
+                return;
+            }
+            openQuiz(lesson.id, course.title, lesson.title);
+        });
+    });
+}
+
+function openLessonVideo(lesson) {
+    $("#lesson-video-content").innerHTML = `
+        <div class="eyebrow">DERS VİDEOSU</div>
+        <h2>${escapeHtml(lesson.title)}</h2>
+        <div class="lesson-video-placeholder" role="status">
+            <span aria-hidden="true">▶</span>
+            <strong>Bu ders için henüz video eklenmedi.</strong>
+            <small>Video içeriği hazır olduğunda burada oynatılacak.</small>
+        </div>
+        <details class="lesson-notes">
+            <summary>Yazılı konu notlarını göster</summary>
+            <p>${escapeHtml(lesson.content)}</p>
+        </details>`;
+    openDialog($("#lesson-video-dialog"));
 }
 
 async function openCourse(id) {
@@ -145,12 +301,12 @@ async function openCourse(id) {
     }
 }
 
-async function openQuiz(courseId, courseTitle) {
+async function openQuiz(lessonId, courseTitle, lessonTitle) {
     try {
-        const { questions } = await api("quiz", { query: `&id=${encodeURIComponent(courseId)}` });
+        const { attemptId, questions } = await api("quiz", { query: `&lessonId=${encodeURIComponent(lessonId)}` });
         const content = $("#quiz-content");
         content.innerHTML = `
-            <div class="eyebrow">KENDİNİ DENE</div><h2>${escapeHtml(courseTitle)} mini sınavı</h2>
+            <div class="eyebrow">KONU SORULARI · 20 SORU</div><h2>${escapeHtml(courseTitle)} · ${escapeHtml(lessonTitle)}</h2>
             <form id="quiz-form">${questions.map((question, index) => `
                 <fieldset class="quiz-question"><legend>${index + 1}. ${escapeHtml(question.prompt)}</legend>
                     ${question.options.map((option, optionIndex) => `<label class="quiz-option"><input type="radio" name="question-${Number(question.id)}" value="${optionIndex}" required><span>${escapeHtml(option)}</span></label>`).join("")}
@@ -165,7 +321,7 @@ async function openQuiz(courseId, courseTitle) {
                 if (answer) answers[question.id] = Number(answer.value);
             });
             try {
-                const result = await api("submit-quiz", { method: "POST", body: { courseId: Number(courseId), answers } });
+                const result = await api("submit-quiz", { method: "POST", body: { attemptId, answers } });
                 content.innerHTML = `<div class="eyebrow">SINAV SONUCUN</div><div class="quiz-score">${result.score}<span> / 100</span></div><h2>${result.correct} / ${result.total} doğru cevap</h2><p>${result.score >= 70 ? "Harika iş çıkardın, böyle devam et!" : "Bir kez daha gözden geçirip tekrar deneyebilirsin."}</p><button class="button button-dark button-full" type="button" data-close>Öğrenmeye devam et</button>`;
                 content.querySelector("[data-close]").addEventListener("click", () => $("#quiz-dialog").close());
             } catch (error) { toast(error.message); }
@@ -180,7 +336,14 @@ $("#login-button").addEventListener("click", () => openAuth("login"));
 $("#register-button").addEventListener("click", () => openAuth("register"));
 $("#hero-register").addEventListener("click", () => openAuth("register"));
 $("#switch-auth").addEventListener("click", () => setAuthMode(state.authMode === "register" ? "login" : "register"));
-$("#account-button").addEventListener("click", openAccount);
+$("#account-button").addEventListener("click", openAccountMenu);
+$("#account-menu").querySelectorAll("[data-account-view]").forEach((button) => {
+    button.addEventListener("click", () => openAccountView(button.dataset.accountView));
+});
+$("#account-back").addEventListener("click", () => {
+    $("#account-dialog").close();
+    window.setTimeout(openAccountMenu, 0);
+});
 $("#logout-button").addEventListener("click", async () => {
     try {
         await api("logout", { method: "POST", body: {} });
@@ -193,6 +356,10 @@ document.querySelectorAll("[data-close]").forEach((button) => button.addEventLis
 document.querySelectorAll("dialog").forEach((dialog) => dialog.addEventListener("click", (event) => {
     if (event.target === dialog) dialog.close();
 }));
+$("#account-dialog").addEventListener("close", closeAccountMenu);
+document.addEventListener("click", (event) => {
+    if (!$("#account-control").contains(event.target)) closeAccountMenu();
+});
 
 $("#auth-form").addEventListener("submit", async (event) => {
     event.preventDefault();

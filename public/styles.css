@@ -134,12 +134,26 @@ footer { min-height: 68px; display: flex; align-items: center; justify-content: 
 .form-error { min-height: 15px; margin: 7px 0; color: #bd473e !important; font-size: 10px !important; }
 .switch-auth { margin: 15px 0 0 !important; text-align: center; font-size: 10px !important; }
 .switch-auth button { padding: 0; border: 0; background: none; color: #7057cf; font-weight: 700; }
-.lesson-item { display: flex; gap: 12px; padding: 15px 0; border-top: 1px solid #eeede8; }
+.lesson-item { display: grid; grid-template-columns: 29px minmax(0, 1fr); gap: 12px; padding: 17px 0; border-top: 1px solid #eeede8; }
 .lesson-number { width: 29px; height: 29px; flex: 0 0 auto; display: grid; place-items: center; border-radius: 9px; background: #efebff; color: #795ed5; font-size: 11px; font-weight: 700; }
-.lesson-item h3 { margin: 1px 0 4px; font-size: 13px; }
-.lesson-item span { color: #87867e; font-size: 9px; }
-.lesson-item p { margin: 9px 0 0; color: #696861; font-size: 11px; line-height: 1.8; }
+.lesson-body { min-width: 0; }
+.lesson-item h3 { margin: 1px 0 4px; font-size: 16px; }
+.lesson-item > .lesson-body > span { color: #87867e; font-size: 12px; }
+.lesson-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 13px; }
+.lesson-action { min-height: 40px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 8px 12px; border: 1px solid #e8e5f1; border-radius: 9px; background: #f7f5ff; color: #514684; font-size: 12px; font-weight: 700; transition: background .18s ease, border-color .18s ease, transform .18s ease; }
+.lesson-action:hover { transform: translateY(-1px); border-color: #c9bdf1; background: #eee9ff; }
+.lesson-quiz-action { border-color: #242321; background: #242321; color: white; }
+.lesson-quiz-action:hover { border-color: #41413c; background: #41413c; }
 .lesson-modal > p { margin-bottom: 16px; }
+#lesson-dialog, #lesson-video-dialog, #quiz-dialog, #account-dialog { width: min(760px, calc(100vw - 32px)); overflow-x: hidden; }
+.lesson-modal, .lesson-video-modal, .quiz-modal, .account-modal { width: 100%; min-width: 0; }
+.lesson-video-placeholder { min-height: 260px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; margin: 20px 0; padding: 28px; border-radius: 13px; background: #22211f; color: white; text-align: center; }
+.lesson-video-placeholder > span { width: 54px; height: 54px; display: grid; place-items: center; border-radius: 50%; background: #ffffff20; color: white; font-size: 21px; }
+.lesson-video-placeholder strong { font: 700 17px "Manrope", sans-serif; }
+.lesson-video-placeholder small { color: #d3d1ca; font-size: 13px; }
+.lesson-notes { border: 1px solid var(--line); border-radius: 10px; }
+.lesson-notes summary { padding: 13px 15px; color: #514684; cursor: pointer; font-size: 14px; font-weight: 700; }
+.lesson-notes p { margin: 0; padding: 0 15px 15px; color: var(--muted); font-size: 14px; line-height: 1.8; }
 .ai-modal form > label { margin-bottom: 8px; }
 .ai-answer { margin-top: 15px; padding: 14px; border-radius: 10px; background: #f7f5ff; color: #45413f; font-size: 12px; line-height: 1.8; white-space: pre-wrap; }
 .quiz-question { margin: 17px 0; padding: 0; border: 0; }
@@ -153,17 +167,30 @@ footer { min-height: 68px; display: flex; align-items: center; justify-content: 
 .toast.visible { transform: translateY(0); opacity: 1; }
 [hidden] { display: none !important; }
 
+.account-control { position: relative; }
 .account-button { width: 40px; height: 40px; display: grid; place-items: center; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: white; color: #514d69; transition: background .18s ease, border-color .18s ease; }
 .account-button:hover { border-color: #c9bdf1; background: #f5f2ff; }
 .account-button:focus-visible { outline: 3px solid #dcd3fb; outline-offset: 2px; }
 .account-button svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.7; }
-.account-modal { width: min(560px, calc(100vw - 32px)); }
+.account-menu { position: absolute; z-index: 6; top: calc(100% + 12px); right: 0; width: min(320px, calc(100vw - 32px)); padding: 8px; border: 1px solid #e8e7e1; border-radius: 15px; background: white; box-shadow: 0 16px 48px #28271f24; }
+.account-menu-profile { display: flex; align-items: center; gap: 12px; padding: 12px; border-bottom: 1px solid var(--line); }
+.account-avatar { width: 42px; height: 42px; flex: 0 0 auto; display: grid; place-items: center; border-radius: 50%; background: #eee9ff; color: var(--purple); font: 700 20px "Manrope", sans-serif; }
+.account-menu-profile > span:last-child { display: grid; gap: 4px; min-width: 0; }
+.account-menu-profile strong { overflow: hidden; font-size: 15px; text-overflow: ellipsis; white-space: nowrap; }
+.account-menu-profile small { color: var(--muted); font-size: 12px; }
+.account-menu-item { width: 100%; display: flex; align-items: center; gap: 12px; padding: 12px; border: 0; border-radius: 9px; background: transparent; color: var(--ink); text-align: left; font-size: 14px; font-weight: 600; }
+.account-menu-item:hover, .account-menu-item:focus-visible { outline: none; background: #f5f3fc; }
+.account-menu-icon { width: 23px; color: #7164a2; font-size: 18px; text-align: center; }
+.account-menu-logout { margin-top: 6px; border-top: 1px solid var(--line); border-radius: 0 0 9px 9px; padding-top: 15px; }
 .account-modal h2 { margin-bottom: 20px; }
-.account-details { margin: 0; border: 1px solid var(--line); border-radius: 11px; }
-.account-details > div { display: grid; grid-template-columns: 135px 1fr; gap: 12px; padding: 13px 15px; }
+.account-back { margin: 0 36px 17px 0; padding: 0; border: 0; background: none; color: #6d59bd; font-size: 13px; font-weight: 700; }
+.account-back:hover { color: #4a378f; }
+.account-intro { margin: -7px 0 20px; color: var(--muted); font-size: 14px; line-height: 1.6; }
+.account-details { min-width: 0; margin: 0; border: 1px solid var(--line); border-radius: 11px; }
+.account-details > div { display: grid; grid-template-columns: minmax(115px, 160px) minmax(0, 1fr); gap: 12px; padding: 13px 15px; }
 .account-details > div + div { border-top: 1px solid var(--line); }
 .account-details dt { color: var(--muted); font-size: 13px; }
-.account-details dd { margin: 0; overflow-wrap: anywhere; font-size: 14px; font-weight: 600; }
+.account-details dd { min-width: 0; margin: 0; overflow-wrap: anywhere; font-size: 14px; font-weight: 600; }
 .account-section-title { margin: 25px 0 10px; font-size: 17px; }
 .account-attempts { margin: 0; padding: 0; list-style: none; }
 .account-attempt { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 0; border-top: 1px solid var(--line); }
@@ -172,6 +199,17 @@ footer { min-height: 68px; display: flex; align-items: center; justify-content: 
 .account-attempt small { color: var(--muted); font-size: 12px; }
 .account-score { flex: 0 0 auto; color: var(--purple); font: 800 20px "Manrope", sans-serif; }
 .account-empty { margin: 0; padding: 15px; border-radius: 10px; background: #f7f5ff; color: var(--muted); font-size: 14px; line-height: 1.6; }
+.settings-section { margin-top: 20px; padding: 20px; border: 1px solid var(--line); border-radius: 13px; background: #fff; }
+.settings-section h3 { margin: 0 0 5px; font-size: 18px; }
+.settings-section > p { margin: 0 0 16px; color: var(--muted); font-size: 14px; line-height: 1.6; }
+.settings-form { display: grid; gap: 12px 16px; }
+.settings-profile .settings-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.settings-email-field { grid-column: 1 / -1; }
+.settings-form label { display: grid; align-content: start; gap: 7px; color: #42413c; font-size: 13px; font-weight: 700; }
+.settings-form input { width: 100%; min-width: 0; padding: 12px; border: 1px solid #e7e6e0; border-radius: 8px; outline: none; background: white; color: var(--ink); font-size: 14px; }
+.settings-form input:focus { border-color: #9d89e7; box-shadow: 0 0 0 3px #eee9ff; }
+.settings-form .form-error, .settings-form .button { grid-column: 1 / -1; }
+.settings-security .settings-form { grid-template-columns: minmax(0, 1fr); }
 
 @media (max-width: 760px) {
     .topbar, main, footer { width: min(100% - 36px, 540px); }
@@ -242,9 +280,10 @@ footer { font-size: 11px; }
 .modal-card form > label, .modal-card > label { font-size: 12px; }
 .modal-card input:not([type=radio]), .modal-card textarea { font-size: 14px; }
 .switch-auth { font-size: 12px !important; }
-.lesson-item h3 { font-size: 15px; }
-.lesson-item span { font-size: 11px; }
-.lesson-item p { font-size: 14px; }
+.lesson-item h3 { font-size: 17px; }
+.lesson-item > .lesson-body > span { font-size: 13px; }
+.lesson-action { font-size: 13px; }
+.lesson-notes p { font-size: 15px; }
 .quiz-question legend { font-size: 14px; }
 .quiz-option { font-size: 13px; }
 .ai-answer { font-size: 14px; }
@@ -269,6 +308,21 @@ footer { font-size: 11px; }
     .course-link { font-size: 10px; }
     .course-card-footer { font-size: 10px; }
     .course-card h3 { font-size: 15px; }
-    .account-details > div { grid-template-columns: 1fr; gap: 5px; }
+    .account-details > div { grid-template-columns: minmax(0, 1fr); gap: 5px; }
     .orbit-two { width: 330px; height: 330px; }
+    .account-menu { right: -3px; }
+}
+
+html { zoom: 1.1; }
+
+@media (max-width: 560px) {
+    .settings-section { padding: 16px; }
+    .settings-profile .settings-form { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 520px) {
+    .lesson-actions { flex-direction: column; align-items: stretch; }
+    .lesson-action { width: 100%; }
+    .lesson-video-placeholder { min-height: 210px; padding: 20px; }
+    .settings-email-field { grid-column: auto; }
 }

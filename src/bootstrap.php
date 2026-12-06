@@ -81,7 +81,72 @@ function public_user(): ?array
     return [
         'id' => (int) $_SESSION['student_id'],
         'name' => (string) $_SESSION['student_name'],
+        'email' => isset($_SESSION['student_email']) ? (string) $_SESSION['student_email'] : '',
     ];
+}
+
+function lesson_question_bank(PDO $db, int $lessonId): array
+{
+    $statement = $db->prepare(
+        'SELECT l.id, l.course_id, l.title, c.title AS course_title
+         FROM lessons l
+         INNER JOIN courses c ON c.id = l.course_id
+         WHERE l.id = ?'
+    );
+    $statement->execute([$lessonId]);
+    $lesson = $statement->fetch();
+    if (!$lesson) {
+        throw new RuntimeException('Konu bulunamadı.', 404);
+    }
+
+    $slug = mb_strtolower($lesson['title'], 'UTF-8');
+    $slug = strtr($slug, ['ç' => 'c', 'ğ' => 'g', 'ı' => 'i', 'ö' => 'o', 'ş' => 's', 'ü' => 'u']);
+    $slug = preg_replace('/[^a-z0-9]+/', '-', $slug);
+    if (!is_string($slug) || trim($slug, '-') === '') {
+        throw new RuntimeException('Konu soru havuzu belirlenemedi.', 500);
+    }
+
+    $path = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'database' . DIRECTORY_SEPARATOR
+        . 'question-pools' . DIRECTORY_SEPARATOR
+        . (int) $lesson['course_id'] . '-' . trim($slug, '-') . '.json';
+    if (!is_file($path) || !is_readable($path)) {
+        throw new RuntimeException('Bu konu için soru havuzu henüz oluşturulmamış.', 404);
+    }
+    $contents = file_get_contents($path);
+    if ($contents === false) {
+        throw new RuntimeException('Bu konu için soru havuzu henüz oluşturulmamış.', 404);
+    }
+    $bank = json_decode($contents, true);
+    if (!is_array($bank) || !isset($bank['questions']) || !is_array($bank['questions'])) {
+        throw new RuntimeException('Konu soru havuzu geçerli JSON biçiminde değil.', 500);
+    }
+
+    foreach ($bank['questions'] as $index => $question) {
+        if (
+            !is_array($question)
+            || !isset($question['prompt'], $question['options'], $question['correct_option'])
+            || !is_string($question['prompt'])
+            || !is_array($question['options'])
+            || count($question['options']) !== 4
+            || !is_int($question['correct_option'])
+            || $question['correct_option'] < 0
+            || $question['correct_option'] > 3
+        ) {
+            throw new RuntimeException('Konu soru havuzunda geçersiz bir soru var.', 500);
+        }
+        foreach ($question['options'] as $option) {
+            if (!is_string($option) || $option === '') {
+                throw new RuntimeException('Konu soru havuzunda geçersiz bir seçenek var.', 500);
+            }
+        }
+        $bank['questions'][$index]['id'] = $index + 1;
+    }
+
+    if (count($bank['questions']) < 20) {
+        throw new RuntimeException('Soru havuzunda en az 20 soru bulunmalı.', 500);
+    }
+
+    return ['lesson' => $lesson, 'questions' => $bank['questions']];
 }
 
 function handle_api_request(): void
@@ -144,7 +209,52 @@ function handle_api_request(): void
             return;
         }
 
-        $input = api_input();
+        $input = $method === 'POST' ? api_input() : [];
+
+        if ($action === 'update-account' && $method === 'POST') {
+            $studentId = require_student();
+            $name = trim((string) ($input['name'] ?? ''));
+            $email = filter_var(trim((string) ($input['email'] ?? '')), FILTER_VALIDATE_EMAIL);
+            if (mb_strlen($name) < 2 || mb_strlen($name) > 100 || !$email || strlen((string) $email) > 190) {
+                throw new InvalidArgumentException('Ad soyadını ve geçerli bir e-posta adresini kontrol et.');
+            }
+
+            try {
+                $statement = $db->prepare('UPDATE students SET name = ?, email = ? WHERE id = ?');
+                $statement->execute([$name, $email, $studentId]);
+            } catch (PDOException $error) {
+                if ($error->getCode() === '23000') {
+                    throw new RuntimeException('Bu e-posta adresi başka bir hesapta kullanılıyor.', 409);
+                }
+                throw $error;
+            }
+
+            $_SESSION['student_name'] = $name;
+            $_SESSION['student_email'] = (string) $email;
+            json_response(['user' => public_user()]);
+            return;
+        }
+
+        if ($action === 'change-password' && $method === 'POST') {
+            $studentId = require_student();
+            $currentPassword = (string) ($input['currentPassword'] ?? '');
+            $newPassword = (string) ($input['newPassword'] ?? '');
+            if ($currentPassword === '' || strlen($newPassword) < 8) {
+                throw new InvalidArgumentException('Mevcut şifreni gir ve en az 8 karakterli yeni bir şifre belirle.');
+            }
+
+            $statement = $db->prepare('SELECT password_hash FROM students WHERE id = ?');
+            $statement->execute([$studentId]);
+            $passwordHash = $statement->fetchColumn();
+            if (!is_string($passwordHash) || !password_verify($currentPassword, $passwordHash)) {
+                throw new RuntimeException('Mevcut şifre doğru değil.', 403);
+            }
+
+            $statement = $db->prepare('UPDATE students SET password_hash = ? WHERE id = ?');
+            $statement->execute([password_hash($newPassword, PASSWORD_DEFAULT), $studentId]);
+            json_response(['message' => 'Şifren güncellendi.']);
+            return;
+        }
 
         if ($action === 'register' && $method === 'POST') {
             $name = trim((string) ($input['name'] ?? ''));
@@ -168,6 +278,7 @@ function handle_api_request(): void
             session_regenerate_id(true);
             $_SESSION['student_id'] = (int) $db->lastInsertId();
             $_SESSION['student_name'] = $name;
+            $_SESSION['student_email'] = (string) $email;
             json_response(['user' => public_user()], 201);
             return;
         }
@@ -178,7 +289,7 @@ function handle_api_request(): void
             if (!$email || $password === '') {
                 throw new InvalidArgumentException('E-posta adresini ve şifreni kontrol et.');
             }
-            $statement = $db->prepare('SELECT id, name, password_hash FROM students WHERE email = ?');
+            $statement = $db->prepare('SELECT id, name, email, password_hash FROM students WHERE email = ?');
             $statement->execute([$email]);
             $student = $statement->fetch();
             if (!$student || !password_verify($password, $student['password_hash'])) {
@@ -188,6 +299,7 @@ function handle_api_request(): void
             session_regenerate_id(true);
             $_SESSION['student_id'] = (int) $student['id'];
             $_SESSION['student_name'] = $student['name'];
+            $_SESSION['student_email'] = $student['email'];
             json_response(['user' => public_user()]);
             return;
         }
@@ -206,53 +318,88 @@ function handle_api_request(): void
 
         if ($action === 'quiz' && $method === 'GET') {
             require_student();
-            $courseId = filter_var($_GET['id'] ?? null, FILTER_VALIDATE_INT);
-            if (!$courseId) {
-                throw new InvalidArgumentException('Geçerli bir ders seçmelisin.');
+            $lessonId = filter_var($_GET['lessonId'] ?? null, FILTER_VALIDATE_INT);
+            if (!$lessonId) {
+                throw new InvalidArgumentException('Geçerli bir konu seçmelisin.');
             }
-            $statement = $db->prepare('SELECT id, prompt, option_a, option_b, option_c, option_d FROM quiz_questions WHERE course_id = ? ORDER BY id');
-            $statement->execute([$courseId]);
-            $questions = array_map(static function (array $question): array {
+            $bank = lesson_question_bank($db, $lessonId);
+            $questions = $bank['questions'];
+            shuffle($questions);
+            $questions = array_slice($questions, 0, 20);
+            $attemptId = bin2hex(random_bytes(16));
+            $correctOptions = [];
+            foreach ($questions as $question) {
+                $correctOptions[(string) $question['id']] = $question['correct_option'];
+            }
+
+            start_app_session();
+            if (!isset($_SESSION['active_quizzes']) || !is_array($_SESSION['active_quizzes'])) {
+                $_SESSION['active_quizzes'] = [];
+            }
+            foreach ($_SESSION['active_quizzes'] as $id => $attempt) {
+                if (!is_array($attempt) || ($attempt['created_at'] ?? 0) < time() - 3600) {
+                    unset($_SESSION['active_quizzes'][$id]);
+                }
+            }
+            while (count($_SESSION['active_quizzes']) >= 10) {
+                array_shift($_SESSION['active_quizzes']);
+            }
+            $_SESSION['active_quizzes'][$attemptId] = [
+                'course_id' => (int) $bank['lesson']['course_id'],
+                'correct_options' => $correctOptions,
+                'created_at' => time(),
+            ];
+
+            $publicQuestions = array_map(static function (array $question): array {
                 return [
                     'id' => (int) $question['id'],
                     'prompt' => $question['prompt'],
-                    'options' => [$question['option_a'], $question['option_b'], $question['option_c'], $question['option_d']],
+                    'options' => $question['options'],
                 ];
-            }, $statement->fetchAll());
-            if ($questions === []) {
-                throw new RuntimeException('Bu ders için henüz sınav sorusu eklenmemiş.', 404);
-            }
-            json_response(['questions' => $questions]);
+            }, $questions);
+            json_response(['attemptId' => $attemptId, 'questions' => $publicQuestions]);
             return;
         }
 
         if ($action === 'submit-quiz' && $method === 'POST') {
             $studentId = require_student();
-            $courseId = filter_var($input['courseId'] ?? null, FILTER_VALIDATE_INT);
+            $attemptId = $input['attemptId'] ?? null;
             $answers = $input['answers'] ?? null;
-            if (!$courseId || !is_array($answers)) {
+            if (!is_string($attemptId) || !preg_match('/\A[a-f0-9]{32}\z/', $attemptId) || !is_array($answers)) {
                 throw new InvalidArgumentException('Sınav yanıtları geçerli değil.');
             }
-            $statement = $db->prepare('SELECT id, correct_option FROM quiz_questions WHERE course_id = ? ORDER BY id');
-            $statement->execute([$courseId]);
-            $questions = $statement->fetchAll();
-            if ($questions === []) {
-                throw new RuntimeException('Bu ders için henüz sınav sorusu eklenmemiş.', 404);
+            $attempt = $_SESSION['active_quizzes'][$attemptId] ?? null;
+            if (
+                !is_array($attempt)
+                || !isset($attempt['course_id'], $attempt['correct_options'], $attempt['created_at'])
+                || $attempt['created_at'] < time() - 3600
+            ) {
+                unset($_SESSION['active_quizzes'][$attemptId]);
+                throw new RuntimeException('Bu sınav oturumu süresi dolmuş. Lütfen yeni bir sınav başlat.', 410);
             }
+            $correctOptions = $attempt['correct_options'];
+            if (count($answers) !== count($correctOptions)) {
+                throw new InvalidArgumentException('Lütfen tüm soruları yanıtla.');
+            }
+
             $correct = 0;
             $results = [];
-            foreach ($questions as $question) {
-                $answer = $answers[(string) $question['id']] ?? null;
-                $isCorrect = is_int($answer) && $answer === (int) $question['correct_option'];
+            foreach ($correctOptions as $questionId => $correctOption) {
+                $answer = $answers[$questionId] ?? null;
+                if (!is_int($answer) || $answer < 0 || $answer > 3) {
+                    throw new InvalidArgumentException('Bir veya daha fazla yanıt geçersiz.');
+                }
+                $isCorrect = $answer === $correctOption;
                 if ($isCorrect) {
                     $correct++;
                 }
-                $results[] = ['questionId' => (int) $question['id'], 'correct' => $isCorrect];
+                $results[] = ['questionId' => (int) $questionId, 'correct' => $isCorrect];
             }
-            $score = (int) round(($correct / count($questions)) * 100);
+            $score = (int) round(($correct / count($correctOptions)) * 100);
             $statement = $db->prepare('INSERT INTO quiz_attempts (student_id, course_id, score, total_questions) VALUES (?, ?, ?, ?)');
-            $statement->execute([$studentId, $courseId, $score, count($questions)]);
-            json_response(['score' => $score, 'correct' => $correct, 'total' => count($questions), 'results' => $results]);
+            $statement->execute([$studentId, $attempt['course_id'], $score, count($correctOptions)]);
+            unset($_SESSION['active_quizzes'][$attemptId]);
+            json_response(['score' => $score, 'correct' => $correct, 'total' => count($correctOptions), 'results' => $results]);
             return;
         }
 
