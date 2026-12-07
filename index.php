@@ -13,8 +13,9 @@ if (isset($_GET['action'])) {
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#f6f7fb">
+    <meta name="theme-color" content="#f6f7fb" id="theme-color">
     <title>ÖğrenAI — Öğrenmenin yeni yolu</title>
+    <script src="public/theme.js"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -30,8 +31,13 @@ if (isset($_GET['action'])) {
         <nav class="desktop-nav" aria-label="Ana menü">
             <a href="#dersler">Dersler</a>
             <a href="#nasil-calisir">Nasıl çalışır?</a>
+            <a id="progress-link" href="progress.php" hidden>İlerleme</a>
         </nav>
         <div class="topbar-actions">
+            <button id="theme-toggle" class="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Koyu temaya geç">
+                <span class="theme-switch-track" aria-hidden="true"><span></span></span>
+                <span class="theme-toggle-label">Koyu temaya geç</span>
+            </button>
             <span id="user-name" class="user-name" hidden></span>
             <div class="account-control" id="account-control" hidden>
                 <button id="account-button" class="account-button" type="button" aria-label="Hesabım menüsünü aç" title="Hesabım" aria-haspopup="true" aria-expanded="false" aria-controls="account-menu">

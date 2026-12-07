@@ -13,6 +13,16 @@ Türkçe bir online öğrenme platformu için ilk çalışan ürün iskeleti: ö
 
 Her konuya ait 40 soru `database/question-pools/<ders-id>-<konu-slug>.json` dosyasında tutulur. Her soru `prompt`, dört elemanlı `options` ve sıfır tabanlı `correct_option` alanlarını içerir. Sınav başına havuzdan rastgele 20 soru seçilir; doğru yanıt anahtarı tarayıcıya gönderilmez.
 
+## Ders videoları
+
+Her konuya atanmış YouTube video kimliği, başlığı ve kanalı `public/app.js` içindeki `lessonVideos` eşlemesinde tutulur. Videolar konu penceresinde YouTube'un gizlilik geliştirilmiş embed alanında açılır; notlar genişletildiğinde video duraklatılır, pencere kapatıldığında oynatıcı kaldırılır. YouTube'da izlemek için doğrudan bağlantı da sunulur.
+
+## Öğrenci ilerlemesi
+
+Üst menüdeki **İlerleme** sayfası her konu için izlenen video süresini ve tamamlanan sınavlardaki soru sayısını gösterir. Video süresi yalnızca kullanıcı giriş yapmışken ve video oynatılırken kaydedilir. Yeni kurulumlarda tablo `database/schema.sql` ile oluşturulur. Mevcut veritabanına bu özelliği eklemek için phpMyAdmin'de `database/lesson-progress-migration.sql` dosyasını içe aktar.
+
+Ana sayfa ve ilerleme sayfasındaki **Koyu tema** anahtarı görünüm tercihini tarayıcıda saklar; seçimin tüm sayfalarda ve sonraki ziyaretlerde uygulanır.
+
 ## Gereksinimler
 
 - PHP 8.1 veya üzeri; `pdo_mysql`, `mbstring`, `curl` eklentileri etkin.

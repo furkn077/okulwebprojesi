@@ -1,4 +1,33 @@
 const state = { user: null, courses: [], authMode: "register" };
+let videoTracking = null;
+let youtubeApiPromise = null;
+const lessonVideos = {
+    "Fonksiyonlara giriş": {
+        id: "AaGvrAjZE28",
+        title: "5dk da Fonksiyonlar Giriş - Matematik",
+        channel: "Tonguç Akademi",
+    },
+    "Fonksiyonlarda bileşke": {
+        id: "hH9rEa_3lxA",
+        title: "Bileşke Fonksiyon | Fonksiyonlar 9",
+        channel: "Rehber Matematik",
+    },
+    "Hareket ve hız": {
+        id: "g6a4DbBT0ms",
+        title: "Ortalama Sürat ve Hız Kavramı | Kuvvet ve Hareket",
+        channel: "Altuğ Güneş Fizik",
+    },
+    "Hücrenin temel yapısı": {
+        id: "vDe5hq29UKg",
+        title: "Hücre: Organel ve Yapılarla Full Tekrar",
+        channel: "Selin Hoca Biyoloji",
+    },
+    "Simple present tense": {
+        id: "nvVdIJ0las0",
+        title: "Simple Present - Grammar & Verb Tenses",
+        channel: "Ellii",
+    },
+};
 const $ = (selector) => document.querySelector(selector);
 const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (character) => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
@@ -26,6 +55,7 @@ function updateHeader() {
     $("#user-name").hidden = !state.user;
     $("#user-name").textContent = state.user ? `Merhaba, ${state.user.name.split(" ")[0]}` : "";
     $("#account-control").hidden = !state.user;
+    $("#progress-link").hidden = !state.user;
     $("#account-menu-name").textContent = state.user ? state.user.name : "";
     $("#account-avatar").textContent = state.user ? state.user.name.trim().charAt(0).toLocaleUpperCase("tr-TR") : "";
     $("#login-button").hidden = Boolean(state.user);
@@ -276,19 +306,122 @@ function renderLesson(course) {
 }
 
 function openLessonVideo(lesson) {
+    const video = lessonVideos[lesson.title];
+    if (!video) {
+        toast("Bu konu için henüz video seçilmedi.");
+        return;
+    }
+
+    const watchUrl = `https://www.youtube.com/watch?v=${encodeURIComponent(video.id)}`;
     $("#lesson-video-content").innerHTML = `
         <div class="eyebrow">DERS VİDEOSU</div>
         <h2>${escapeHtml(lesson.title)}</h2>
-        <div class="lesson-video-placeholder" role="status">
-            <span aria-hidden="true">▶</span>
-            <strong>Bu ders için henüz video eklenmedi.</strong>
-            <small>Video içeriği hazır olduğunda burada oynatılacak.</small>
+        <div class="lesson-video-player">
+            <iframe
+                src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(video.id)}?rel=0&amp;enablejsapi=1&amp;origin=${encodeURIComponent(window.location.origin)}"
+                title="${escapeHtml(video.title)}"
+                loading="lazy"
+                referrerpolicy="strict-origin-when-cross-origin"
+                allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                allowfullscreen></iframe>
         </div>
+        <p class="lesson-video-source">${escapeHtml(video.title)} · ${escapeHtml(video.channel)}
+            <a href="${watchUrl}" target="_blank" rel="noopener noreferrer">YouTube'da aç ↗</a>
+        </p>
         <details class="lesson-notes">
             <summary>Yazılı konu notlarını göster</summary>
             <p>${escapeHtml(lesson.content)}</p>
         </details>`;
+    const player = $("#lesson-video-content iframe");
+    const notes = $("#lesson-video-content .lesson-notes");
+    startVideoTracking(lesson.id, player, notes);
+    notes.addEventListener("toggle", () => {
+        if (notes.open && player.isConnected && player.contentWindow) {
+            player.contentWindow.postMessage(
+                JSON.stringify({ event: "command", func: "pauseVideo", args: [] }),
+                "https://www.youtube-nocookie.com",
+            );
+            pauseVideoTracking();
+        }
+    });
     openDialog($("#lesson-video-dialog"));
+}
+
+function loadYouTubeIframeApi() {
+    if (window.YT && window.YT.Player) return Promise.resolve(window.YT);
+    if (youtubeApiPromise) return youtubeApiPromise;
+
+    youtubeApiPromise = new Promise((resolve, reject) => {
+        window.onYouTubeIframeAPIReady = () => resolve(window.YT);
+        const script = document.createElement("script");
+        script.src = "https://www.youtube.com/iframe_api";
+        script.onerror = () => reject(new Error("YouTube oynatıcısı yüklenemedi; video süresi kaydedilemeyecek."));
+        document.head.appendChild(script);
+    });
+    return youtubeApiPromise;
+}
+
+function startVideoTracking(lessonId, iframe, notes) {
+    videoTracking = { lessonId: Number(lessonId), iframe, notes, player: null, seconds: 0, active: false, timer: null, sending: false, initializing: false };
+    initializeVideoTracking(videoTracking);
+}
+
+function initializeVideoTracking(tracking) {
+    if (!state.user || tracking.initializing || tracking.player) return;
+    tracking.initializing = true;
+    const iframe = tracking.iframe;
+    loadYouTubeIframeApi().then((youtube) => {
+        if (videoTracking !== tracking || !iframe.isConnected || !$("#lesson-video-dialog").open) return;
+        tracking.player = new youtube.Player(iframe, {
+            events: {
+                onStateChange: (event) => {
+                    tracking.active = event.data === youtube.PlayerState.PLAYING;
+                    if (tracking.active) {
+                        if (!tracking.timer) {
+                            tracking.timer = window.setInterval(() => {
+                                if (state.user && tracking.active && !document.hidden && !tracking.notes.open && $("#lesson-video-dialog").open) {
+                                    tracking.seconds++;
+                                    if (tracking.seconds >= 15) flushVideoProgress(tracking);
+                                }
+                            }, 1000);
+                        }
+                    } else {
+                        flushVideoProgress(tracking);
+                    }
+                },
+            },
+        });
+        tracking.initializing = false;
+    }).catch((error) => {
+        tracking.initializing = false;
+        if (videoTracking === tracking) toast(error.message);
+    });
+}
+
+function pauseVideoTracking() {
+    if (!videoTracking) return;
+    videoTracking.active = false;
+    flushVideoProgress(videoTracking);
+}
+
+async function flushVideoProgress(tracking) {
+    if (!tracking || !state.user || tracking.sending || tracking.seconds < 1) return;
+    tracking.sending = true;
+    try {
+        while (tracking.seconds > 0) {
+            const seconds = Math.min(tracking.seconds, 120);
+            tracking.seconds -= seconds;
+            try {
+                await api("track-video", { method: "POST", body: { lessonId: tracking.lessonId, seconds } });
+            } catch (error) {
+                tracking.seconds += seconds;
+                toast(error.message);
+                break;
+            }
+        }
+    } finally {
+        tracking.sending = false;
+    }
 }
 
 async function openCourse(id) {
@@ -356,6 +489,30 @@ document.querySelectorAll("[data-close]").forEach((button) => button.addEventLis
 document.querySelectorAll("dialog").forEach((dialog) => dialog.addEventListener("click", (event) => {
     if (event.target === dialog) dialog.close();
 }));
+$("#lesson-video-dialog").addEventListener("close", () => {
+    const tracking = videoTracking;
+    if (tracking) {
+        tracking.active = false;
+        if (tracking.timer) window.clearInterval(tracking.timer);
+        flushVideoProgress(tracking);
+        tracking.player?.destroy();
+    }
+    videoTracking = null;
+    $("#lesson-video-content iframe")?.remove();
+});
+window.addEventListener("pagehide", () => {
+    const tracking = videoTracking;
+    if (!tracking) return;
+    tracking.active = false;
+    if (tracking.timer) window.clearInterval(tracking.timer);
+    if (!state.user || tracking.seconds < 1) return;
+
+    const url = new URL(window.location.href);
+    url.search = "";
+    url.searchParams.set("action", "track-video");
+    const body = JSON.stringify({ lessonId: tracking.lessonId, seconds: tracking.seconds });
+    navigator.sendBeacon(url, new Blob([body], { type: "application/json" }));
+});
 $("#account-dialog").addEventListener("close", closeAccountMenu);
 document.addEventListener("click", (event) => {
     if (!$("#account-control").contains(event.target)) closeAccountMenu();
@@ -370,6 +527,11 @@ $("#auth-form").addEventListener("submit", async (event) => {
         state.user = user;
         updateHeader();
         $("#auth-dialog").close();
+        if (videoTracking) initializeVideoTracking(videoTracking);
+        if (new URLSearchParams(window.location.search).get("next") === "progress") {
+            window.location.href = "progress.php";
+            return;
+        }
         toast(`Hoş geldin, ${user.name.split(" ")[0]}!`);
     } catch (error) {
         $("#auth-error").textContent = error.message;
@@ -411,6 +573,14 @@ api("bootstrap").then(({ user, courses }) => {
     state.courses = courses;
     updateHeader();
     renderCourses();
+    if (videoTracking) initializeVideoTracking(videoTracking);
+    const query = new URLSearchParams(window.location.search);
+    if (query.get("account") === "1") {
+        if (state.user) openAccountView("details");
+        else openAuth("login");
+    } else if (query.get("login") === "1") {
+        openAuth("login");
+    }
 }).catch((error) => {
     $("#course-list").innerHTML = `<div class="empty-state">${escapeHtml(error.message)}<br><small>Sunucuyu ve veritabanı ayarlarını kontrol et.</small></div>`;
 });

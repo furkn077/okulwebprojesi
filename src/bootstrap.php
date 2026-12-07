@@ -209,7 +209,49 @@ function handle_api_request(): void
             return;
         }
 
+        if ($action === 'progress' && $method === 'GET') {
+            $studentId = require_student();
+            $statement = $db->prepare(
+                'SELECT c.id AS course_id, c.title AS course_title, c.category, c.color AS course_color, c.icon AS course_icon,
+                    l.id AS lesson_id, l.title AS lesson_title,
+                    COALESCE(lp.video_seconds, 0) AS video_seconds,
+                    COALESCE(lp.questions_solved, 0) AS questions_solved
+                 FROM lessons l
+                 INNER JOIN courses c ON c.id = l.course_id
+                 LEFT JOIN lesson_progress lp ON lp.lesson_id = l.id AND lp.student_id = ?
+                 ORDER BY c.id, l.sort_order, l.id'
+            );
+            $statement->execute([$studentId]);
+            json_response(['lessons' => $statement->fetchAll()]);
+            return;
+        }
+
         $input = $method === 'POST' ? api_input() : [];
+
+        if ($action === 'track-video' && $method === 'POST') {
+            $studentId = require_student();
+            $lessonId = filter_var($input['lessonId'] ?? null, FILTER_VALIDATE_INT);
+            $seconds = filter_var($input['seconds'] ?? null, FILTER_VALIDATE_INT);
+            if (!$lessonId || !$seconds || $seconds > 120) {
+                throw new InvalidArgumentException('Video izleme bilgisi geçerli değil.');
+            }
+
+            $statement = $db->prepare(
+                'INSERT INTO lesson_progress (student_id, lesson_id, video_seconds)
+                 SELECT ?, id, ? FROM lessons WHERE id = ?
+                 ON DUPLICATE KEY UPDATE video_seconds = video_seconds + VALUES(video_seconds)'
+            );
+            $statement->execute([$studentId, $seconds, $lessonId]);
+            if ($statement->rowCount() === 0) {
+                $statement = $db->prepare('SELECT id FROM lessons WHERE id = ?');
+                $statement->execute([$lessonId]);
+                if (!$statement->fetch()) {
+                    throw new RuntimeException('Konu bulunamadı.', 404);
+                }
+            }
+            json_response(['trackedSeconds' => $seconds]);
+            return;
+        }
 
         if ($action === 'update-account' && $method === 'POST') {
             $studentId = require_student();
@@ -346,6 +388,7 @@ function handle_api_request(): void
             }
             $_SESSION['active_quizzes'][$attemptId] = [
                 'course_id' => (int) $bank['lesson']['course_id'],
+                'lesson_id' => (int) $bank['lesson']['id'],
                 'correct_options' => $correctOptions,
                 'created_at' => time(),
             ];
@@ -371,7 +414,7 @@ function handle_api_request(): void
             $attempt = $_SESSION['active_quizzes'][$attemptId] ?? null;
             if (
                 !is_array($attempt)
-                || !isset($attempt['course_id'], $attempt['correct_options'], $attempt['created_at'])
+                || !isset($attempt['course_id'], $attempt['lesson_id'], $attempt['correct_options'], $attempt['created_at'])
                 || $attempt['created_at'] < time() - 3600
             ) {
                 unset($_SESSION['active_quizzes'][$attemptId]);
@@ -396,8 +439,21 @@ function handle_api_request(): void
                 $results[] = ['questionId' => (int) $questionId, 'correct' => $isCorrect];
             }
             $score = (int) round(($correct / count($correctOptions)) * 100);
-            $statement = $db->prepare('INSERT INTO quiz_attempts (student_id, course_id, score, total_questions) VALUES (?, ?, ?, ?)');
-            $statement->execute([$studentId, $attempt['course_id'], $score, count($correctOptions)]);
+            $db->beginTransaction();
+            try {
+                $statement = $db->prepare('INSERT INTO quiz_attempts (student_id, course_id, score, total_questions) VALUES (?, ?, ?, ?)');
+                $statement->execute([$studentId, $attempt['course_id'], $score, count($correctOptions)]);
+                $statement = $db->prepare(
+                    'INSERT INTO lesson_progress (student_id, lesson_id, questions_solved)
+                     VALUES (?, ?, ?)
+                     ON DUPLICATE KEY UPDATE questions_solved = questions_solved + VALUES(questions_solved)'
+                );
+                $statement->execute([$studentId, $attempt['lesson_id'], count($correctOptions)]);
+                $db->commit();
+            } catch (Throwable $error) {
+                $db->rollBack();
+                throw $error;
+            }
             unset($_SESSION['active_quizzes'][$attemptId]);
             json_response(['score' => $score, 'correct' => $correct, 'total' => count($correctOptions), 'results' => $results]);
             return;
