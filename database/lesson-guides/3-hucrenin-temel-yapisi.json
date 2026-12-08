@@ -1,0 +1,9 @@
+{
+  "objectives": [
+    "Hücre zarı, sitoplazma ve çekirdeğin temel görevlerini ayırt et.",
+    "Bitki ve hayvan hücrelerinde bulunan yapılara örnek ver."
+  ],
+  "explanation": "Hücre canlıların temel yapı ve görev birimidir. Hücre zarı madde giriş çıkışını düzenler; sitoplazma birçok tepkimenin gerçekleştiği ortamdır; ökaryot hücrelerde çekirdek DNA'yı taşır ve hücresel faaliyetleri yönetir. Ribozom protein üretir, mitokondri enerji dönüşümünde, bitki hücrelerindeki kloroplast ise fotosentezde görev alır.",
+  "worked_example": "Bir hücreye glikoz girişi ve atık çıkışı kontrol ediliyorsa bu işi hücre zarı yapar. Bir yapının protein ürettiği söyleniyorsa ribozomla eşleştirilir.",
+  "common_mistake": "Hücre zarını hücre duvarıyla aynı yapı sanma. Hücre zarı bitki ve hayvan hücrelerinde bulunur; hücre duvarı bitki hücresine destek verir. Ayrıca her organelin görevini ayrı öğrenmek, isimleri ezberlemekten daha kalıcıdır."
+}

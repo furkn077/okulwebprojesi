@@ -1,0 +1,9 @@
+{
+  "objectives": [
+    "Ortalama sürati yol ve zaman kullanarak hesapla.",
+    "Sürat ile yön bilgisi içeren hız arasındaki farkı açıkla."
+  ],
+  "explanation": "Ortalama sürat, toplam alınan yolun toplam zamana bölünmesidir. Sürat yön içermez. Ortalama hız ise yer değiştirme / zaman ile hesaplanır ve yön bilgisi taşır. Birden fazla hareket bölümü varsa toplam yolu toplam zamana böl; yalnızca bölüm süratlerinin ortalamasını alma.",
+  "worked_example": "Bir araç 150 km yolu 3 saatte alırsa ortalama sürati 150 ÷ 3 = 50 km/sa olur. Araç aynı noktaya geri dönmüşse toplam yolu sıfır olmaz; fakat başlangıç ve bitiş noktası aynı olduğu için yer değiştirmesi sıfırdır.",
+  "common_mistake": "Toplam yol ile yer değiştirmeyi karıştırma. Sürat hesabında toplam yol, hız hesabında yer değiştirme kullanılır. km/sa ve m/s gibi birimleri karıştırmadan önce dönüştür."
+}

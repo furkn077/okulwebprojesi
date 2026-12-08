@@ -85,6 +85,43 @@ function public_user(): ?array
     ];
 }
 
+function lesson_slug(string $title): string
+{
+    $slug = mb_strtolower($title, 'UTF-8');
+    $slug = strtr($slug, ['ç' => 'c', 'ğ' => 'g', 'ı' => 'i', 'ö' => 'o', 'ş' => 's', 'ü' => 'u']);
+    $slug = preg_replace('/[^a-z0-9]+/', '-', $slug);
+    if (!is_string($slug) || trim($slug, '-') === '') {
+        throw new RuntimeException('Konu dosyası belirlenemedi.', 500);
+    }
+
+    return trim($slug, '-');
+}
+
+function lesson_study_guide(int $courseId, string $title): array
+{
+    $path = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'database' . DIRECTORY_SEPARATOR
+        . 'lesson-guides' . DIRECTORY_SEPARATOR . $courseId . '-' . lesson_slug($title) . '.json';
+    if (!is_file($path) || !is_readable($path)) {
+        throw new RuntimeException('Bu konu için çalışma rehberi bulunamadı.', 404);
+    }
+    $contents = file_get_contents($path);
+    $guide = json_decode($contents === false ? '' : $contents, true);
+    if (
+        !is_array($guide)
+        || !isset(
+            $guide['objectives'],
+            $guide['explanation'],
+            $guide['worked_example'],
+            $guide['common_mistake']
+        )
+        || !is_array($guide['objectives'])
+    ) {
+        throw new RuntimeException('Konu çalışma rehberi geçerli JSON biçiminde değil.', 500);
+    }
+
+    return $guide;
+}
+
 function lesson_question_bank(PDO $db, int $lessonId): array
 {
     $statement = $db->prepare(
@@ -99,16 +136,9 @@ function lesson_question_bank(PDO $db, int $lessonId): array
         throw new RuntimeException('Konu bulunamadı.', 404);
     }
 
-    $slug = mb_strtolower($lesson['title'], 'UTF-8');
-    $slug = strtr($slug, ['ç' => 'c', 'ğ' => 'g', 'ı' => 'i', 'ö' => 'o', 'ş' => 's', 'ü' => 'u']);
-    $slug = preg_replace('/[^a-z0-9]+/', '-', $slug);
-    if (!is_string($slug) || trim($slug, '-') === '') {
-        throw new RuntimeException('Konu soru havuzu belirlenemedi.', 500);
-    }
-
     $path = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'database' . DIRECTORY_SEPARATOR
         . 'question-pools' . DIRECTORY_SEPARATOR
-        . (int) $lesson['course_id'] . '-' . trim($slug, '-') . '.json';
+        . (int) $lesson['course_id'] . '-' . lesson_slug($lesson['title']) . '.json';
     if (!is_file($path) || !is_readable($path)) {
         throw new RuntimeException('Bu konu için soru havuzu henüz oluşturulmamış.', 404);
     }
@@ -128,6 +158,10 @@ function lesson_question_bank(PDO $db, int $lessonId): array
             || !is_string($question['prompt'])
             || !is_array($question['options'])
             || count($question['options']) !== 4
+            || !isset($question['difficulty'], $question['explanation'])
+            || !in_array($question['difficulty'], ['easy', 'medium', 'hard'], true)
+            || !is_string($question['explanation'])
+            || trim($question['explanation']) === ''
             || !is_int($question['correct_option'])
             || $question['correct_option'] < 0
             || $question['correct_option'] > 3
@@ -147,6 +181,103 @@ function lesson_question_bank(PDO $db, int $lessonId): array
     }
 
     return ['lesson' => $lesson, 'questions' => $bank['questions']];
+}
+
+function student_xp_summary(PDO $db, int $studentId): array
+{
+    $statement = $db->prepare('SELECT COALESCE(SUM(points), 0) FROM student_xp_events WHERE student_id = ?');
+    $statement->execute([$studentId]);
+    $totalXp = (int) $statement->fetchColumn();
+    $level = intdiv($totalXp, 100) + 1;
+    $levelStart = ($level - 1) * 100;
+    $nextLevel = $level * 100;
+    $levelNames = ['Başlangıç', 'Kaşif', 'Öğrenen', 'Usta', 'Uzman', 'Bilge'];
+
+    $statement = $db->prepare(
+        'SELECT event_type, points, lesson_id, created_at
+         FROM student_xp_events
+         WHERE student_id = ?
+         ORDER BY created_at DESC, id DESC
+         LIMIT 10'
+    );
+    $statement->execute([$studentId]);
+
+    return [
+        'total_xp' => $totalXp,
+        'level' => $level,
+        'level_name' => $levelNames[min($level - 1, count($levelNames) - 1)],
+        'level_start_xp' => $levelStart,
+        'next_level_xp' => $nextLevel,
+        'xp_in_level' => $totalXp - $levelStart,
+        'xp_to_next_level' => $nextLevel - $totalXp,
+        'recent_events' => $statement->fetchAll(),
+    ];
+}
+
+function award_student_xp(
+    PDO $db,
+    int $studentId,
+    int $lessonId,
+    string $eventType,
+    string $eventKey,
+    int $fullPoints,
+    array $metadata = []
+): int {
+    if (!preg_match('/\A[a-z-]+:[a-f0-9]{32}\z/', $eventKey) || $fullPoints < 1) {
+        throw new InvalidArgumentException('Ödül bilgisi geçerli değil.');
+    }
+
+    $statement = $db->prepare(
+        'SELECT COUNT(*) AS lifetime_events,
+            COUNT(CASE WHEN created_at >= CURRENT_DATE() THEN 1 END) AS daily_events
+         FROM student_xp_events
+         WHERE student_id = ? AND lesson_id = ? AND event_type = ?'
+    );
+    $statement->execute([$studentId, $lessonId, $eventType]);
+    $eventCounts = $statement->fetch();
+    $lifetimeEvents = (int) $eventCounts['lifetime_events'];
+    $dailyEvents = (int) $eventCounts['daily_events'];
+    if ($dailyEvents >= 3) {
+        return 0;
+    }
+
+    $points = $lifetimeEvents === 0 ? $fullPoints : max(1, intdiv($fullPoints, 2));
+    $statement = $db->prepare(
+        'INSERT IGNORE INTO student_xp_events (student_id, lesson_id, event_key, event_type, points, metadata)
+         VALUES (?, ?, ?, ?, ?, ?)'
+    );
+    $statement->execute([
+        $studentId,
+        $lessonId,
+        $eventKey,
+        $eventType,
+        $points,
+        json_encode($metadata, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR),
+    ]);
+
+    return $statement->rowCount() === 1 ? $points : 0;
+}
+
+function balanced_quiz_questions(array $questions): array
+{
+    $byDifficulty = ['easy' => [], 'medium' => [], 'hard' => []];
+    foreach ($questions as $question) {
+        $byDifficulty[$question['difficulty']][] = $question;
+    }
+
+    $selected = [];
+    $targets = ['easy' => 6, 'medium' => 8, 'hard' => 6];
+    foreach ($targets as $difficulty => $target) {
+        shuffle($byDifficulty[$difficulty]);
+        $selected = array_merge($selected, array_slice($byDifficulty[$difficulty], 0, $target));
+        $byDifficulty[$difficulty] = array_slice($byDifficulty[$difficulty], $target);
+    }
+    $remaining = array_merge(...array_values($byDifficulty));
+    shuffle($remaining);
+    $selected = array_merge($selected, array_slice($remaining, 0, 20 - count($selected)));
+    shuffle($selected);
+
+    return $selected;
 }
 
 function handle_api_request(): void
@@ -222,11 +353,187 @@ function handle_api_request(): void
                  ORDER BY c.id, l.sort_order, l.id'
             );
             $statement->execute([$studentId]);
-            json_response(['lessons' => $statement->fetchAll()]);
+            json_response([
+                'lessons' => $statement->fetchAll(),
+                'rewards' => student_xp_summary($db, $studentId),
+            ]);
             return;
         }
 
         $input = $method === 'POST' ? api_input() : [];
+
+        if ($action === 'checkpoint' && $method === 'GET') {
+            $studentId = require_student();
+            $lessonId = filter_var($_GET['lessonId'] ?? null, FILTER_VALIDATE_INT);
+            if (!$lessonId) {
+                throw new InvalidArgumentException('Geçerli bir konu seçmelisin.');
+            }
+
+            $bank = lesson_question_bank($db, $lessonId);
+            start_app_session();
+            if (!isset($_SESSION['checkpoint_question_bags']) || !is_array($_SESSION['checkpoint_question_bags'])) {
+                $_SESSION['checkpoint_question_bags'] = [];
+            }
+            $lessonKey = (string) $lessonId;
+            $bag = $_SESSION['checkpoint_question_bags'][$lessonKey] ?? [];
+            $questionIds = is_array($bag) ? ($bag['question_ids'] ?? []) : [];
+            $position = is_array($bag) ? ($bag['position'] ?? count($questionIds)) : 0;
+            $validIds = array_column($bank['questions'], 'id');
+            if (
+                !is_array($questionIds)
+                || count($questionIds) !== count($validIds)
+                || array_diff($questionIds, $validIds)
+                || array_diff($validIds, $questionIds)
+                || !is_int($position)
+                || $position < 0
+                || $position >= count($questionIds)
+            ) {
+                $questionIds = $validIds;
+                shuffle($questionIds);
+                $lastQuestionId = is_array($bag) ? ($bag['last_question_id'] ?? null) : null;
+                if (count($questionIds) > 1 && $questionIds[0] === $lastQuestionId) {
+                    [$questionIds[0], $questionIds[1]] = [$questionIds[1], $questionIds[0]];
+                }
+                $position = 0;
+            }
+
+            $questionId = $questionIds[$position];
+            $questionMap = [];
+            foreach ($bank['questions'] as $question) {
+                $questionMap[$question['id']] = $question;
+            }
+            $question = $questionMap[$questionId];
+            $_SESSION['checkpoint_question_bags'][$lessonKey] = [
+                'question_ids' => $questionIds,
+                'position' => $position + 1,
+                'last_question_id' => $questionId,
+            ];
+
+            $attemptId = bin2hex(random_bytes(16));
+            if (!isset($_SESSION['active_checkpoints']) || !is_array($_SESSION['active_checkpoints'])) {
+                $_SESSION['active_checkpoints'] = [];
+            }
+            foreach ($_SESSION['active_checkpoints'] as $id => $attempt) {
+                if (!is_array($attempt) || ($attempt['created_at'] ?? 0) < time() - 3600) {
+                    unset($_SESSION['active_checkpoints'][$id]);
+                }
+            }
+            while (count($_SESSION['active_checkpoints']) >= 10) {
+                array_shift($_SESSION['active_checkpoints']);
+            }
+            $_SESSION['active_checkpoints'][$attemptId] = [
+                'student_id' => $studentId,
+                'lesson_id' => (int) $bank['lesson']['id'],
+                'question_id' => $questionId,
+                'correct_option' => $question['correct_option'],
+                'options' => $question['options'],
+                'explanation' => $question['explanation'],
+                'created_at' => time(),
+            ];
+            json_response([
+                'attemptId' => $attemptId,
+                'question' => [
+                    'id' => $questionId,
+                    'prompt' => $question['prompt'],
+                    'options' => $question['options'],
+                ],
+            ]);
+            return;
+        }
+
+        if ($action === 'complete-checkpoint' && $method === 'POST') {
+            $studentId = require_student();
+            $selectedOption = filter_var($input['selectedOption'] ?? null, FILTER_VALIDATE_INT);
+            $attemptId = $input['attemptId'] ?? null;
+            if (
+                $selectedOption === false
+                || !is_string($attemptId)
+                || !preg_match('/\A[a-f0-9]{32}\z/', $attemptId)
+            ) {
+                throw new InvalidArgumentException('Alıştırma yanıtı geçerli değil.');
+            }
+
+            $attempt = $_SESSION['active_checkpoints'][$attemptId] ?? null;
+            if (
+                !is_array($attempt)
+                || !isset($attempt['student_id'], $attempt['lesson_id'], $attempt['question_id'], $attempt['correct_option'], $attempt['options'], $attempt['explanation'], $attempt['created_at'])
+                || (int) $attempt['student_id'] !== $studentId
+                || $attempt['created_at'] < time() - 3600
+            ) {
+                unset($_SESSION['active_checkpoints'][$attemptId]);
+                throw new RuntimeException('Bu alıştırma oturumu süresi dolmuş. Yeni bir soru al.', 410);
+            }
+            if (!array_key_exists($selectedOption, $attempt['options'])) {
+                throw new InvalidArgumentException('Bir yanıt seçmelisin.');
+            }
+            unset($_SESSION['active_checkpoints'][$attemptId]);
+            $isCorrect = $selectedOption === $attempt['correct_option'];
+            $xpAwarded = 0;
+            if ($isCorrect) {
+                $db->beginTransaction();
+                try {
+                    $xpAwarded = award_student_xp(
+                        $db,
+                        $studentId,
+                        (int) $attempt['lesson_id'],
+                        'checkpoint',
+                        'checkpoint:' . $attemptId,
+                        5,
+                        ['selected_option' => $selectedOption]
+                    );
+                    $db->commit();
+                } catch (Throwable $error) {
+                    $db->rollBack();
+                    throw $error;
+                }
+            }
+            json_response([
+                'correct' => $isCorrect,
+                'correctAnswer' => $attempt['options'][$attempt['correct_option']],
+                'explanation' => $attempt['explanation'],
+                'xpAwarded' => $xpAwarded,
+                'rewards' => student_xp_summary($db, $studentId),
+            ]);
+            return;
+        }
+
+        if ($action === 'start-video' && $method === 'POST') {
+            $studentId = require_student();
+            $lessonId = filter_var($input['lessonId'] ?? null, FILTER_VALIDATE_INT);
+            $duration = filter_var($input['durationSeconds'] ?? null, FILTER_VALIDATE_INT);
+            if (!$lessonId || !$duration || $duration > 14400) {
+                throw new InvalidArgumentException('Video süresi geçerli değil.');
+            }
+            $statement = $db->prepare('SELECT id FROM lessons WHERE id = ?');
+            $statement->execute([$lessonId]);
+            if (!$statement->fetch()) {
+                throw new RuntimeException('Konu bulunamadı.', 404);
+            }
+
+            start_app_session();
+            if (!isset($_SESSION['active_videos']) || !is_array($_SESSION['active_videos'])) {
+                $_SESSION['active_videos'] = [];
+            }
+            foreach ($_SESSION['active_videos'] as $token => $video) {
+                if (!is_array($video) || ($video['started_at'] ?? 0) < time() - 14400) {
+                    unset($_SESSION['active_videos'][$token]);
+                }
+            }
+            while (count($_SESSION['active_videos']) >= 5) {
+                array_shift($_SESSION['active_videos']);
+            }
+            $token = bin2hex(random_bytes(16));
+            $_SESSION['active_videos'][$token] = [
+                'student_id' => $studentId,
+                'lesson_id' => $lessonId,
+                'duration' => $duration,
+                'watched_seconds' => 0,
+                'started_at' => time(),
+                'last_activity_at' => time(),
+            ];
+            json_response(['sessionToken' => $token]);
+            return;
+        }
 
         if ($action === 'track-video' && $method === 'POST') {
             $studentId = require_student();
@@ -234,6 +541,25 @@ function handle_api_request(): void
             $seconds = filter_var($input['seconds'] ?? null, FILTER_VALIDATE_INT);
             if (!$lessonId || !$seconds || $seconds > 120) {
                 throw new InvalidArgumentException('Video izleme bilgisi geçerli değil.');
+            }
+            $sessionToken = $input['sessionToken'] ?? null;
+            if ($sessionToken !== null) {
+                $video = is_string($sessionToken) ? ($_SESSION['active_videos'][$sessionToken] ?? null) : null;
+                if (
+                    !is_array($video)
+                    || (int) $video['student_id'] !== $studentId
+                    || (int) $video['lesson_id'] !== $lessonId
+                    || $video['started_at'] < time() - 14400
+                ) {
+                    throw new RuntimeException('Video oturumu süresi dolmuş.', 410);
+                }
+                $elapsed = max(0, time() - (int) $video['last_activity_at']);
+                $acceptedSeconds = min($seconds, 120, $elapsed);
+                $_SESSION['active_videos'][$sessionToken]['watched_seconds'] = min(
+                    (int) $video['duration'],
+                    (int) $video['watched_seconds'] + $acceptedSeconds
+                );
+                $_SESSION['active_videos'][$sessionToken]['last_activity_at'] = time();
             }
 
             $statement = $db->prepare(
@@ -250,6 +576,49 @@ function handle_api_request(): void
                 }
             }
             json_response(['trackedSeconds' => $seconds]);
+            return;
+        }
+
+        if ($action === 'complete-video' && $method === 'POST') {
+            $studentId = require_student();
+            $sessionToken = $input['sessionToken'] ?? null;
+            if (!is_string($sessionToken) || !preg_match('/\A[a-f0-9]{32}\z/', $sessionToken)) {
+                throw new InvalidArgumentException('Video tamamlama isteği geçerli değil.');
+            }
+            $video = $_SESSION['active_videos'][$sessionToken] ?? null;
+            if (
+                !is_array($video)
+                || (int) $video['student_id'] !== $studentId
+                || $video['started_at'] < time() - 14400
+            ) {
+                unset($_SESSION['active_videos'][$sessionToken]);
+                throw new RuntimeException('Video oturumu bulunamadı veya süresi dolmuş.', 410);
+            }
+            if (($input['ended'] ?? null) !== true || $video['watched_seconds'] < ceil($video['duration'] * 0.9)) {
+                throw new RuntimeException('XP kazanmak için videonun en az %90’ını izleyip sonuna kadar tamamlamalısın.', 422);
+            }
+
+            $db->beginTransaction();
+            try {
+                $xpAwarded = award_student_xp(
+                    $db,
+                    $studentId,
+                    (int) $video['lesson_id'],
+                    'video',
+                    'video:' . $sessionToken,
+                    10,
+                    ['watched_seconds' => (int) $video['watched_seconds'], 'duration_seconds' => (int) $video['duration']]
+                );
+                $db->commit();
+            } catch (Throwable $error) {
+                $db->rollBack();
+                throw $error;
+            }
+            unset($_SESSION['active_videos'][$sessionToken]);
+            json_response([
+                'xpAwarded' => $xpAwarded,
+                'rewards' => student_xp_summary($db, $studentId),
+            ]);
             return;
         }
 
@@ -359,19 +728,41 @@ function handle_api_request(): void
         }
 
         if ($action === 'quiz' && $method === 'GET') {
-            require_student();
+            $studentId = require_student();
             $lessonId = filter_var($_GET['lessonId'] ?? null, FILTER_VALIDATE_INT);
             if (!$lessonId) {
                 throw new InvalidArgumentException('Geçerli bir konu seçmelisin.');
             }
             $bank = lesson_question_bank($db, $lessonId);
-            $questions = $bank['questions'];
-            shuffle($questions);
-            $questions = array_slice($questions, 0, 20);
+            if (isset($_GET['questionIds'])) {
+                $requestedIds = array_map('intval', explode(',', (string) $_GET['questionIds']));
+                if (count($requestedIds) < 1 || count($requestedIds) > 20 || count(array_unique($requestedIds)) !== count($requestedIds)) {
+                    throw new InvalidArgumentException('Tekrar sınavı için soru seçimi geçerli değil.');
+                }
+                $questionMap = [];
+                foreach ($bank['questions'] as $question) {
+                    $questionMap[$question['id']] = $question;
+                }
+                $questions = [];
+                foreach ($requestedIds as $requestedId) {
+                    if (!isset($questionMap[$requestedId])) {
+                        throw new InvalidArgumentException('Seçilen soru bu konuya ait değil.');
+                    }
+                    $questions[] = $questionMap[$requestedId];
+                }
+            } else {
+                $questions = balanced_quiz_questions($bank['questions']);
+            }
             $attemptId = bin2hex(random_bytes(16));
             $correctOptions = [];
+            $questionDetails = [];
             foreach ($questions as $question) {
                 $correctOptions[(string) $question['id']] = $question['correct_option'];
+                $questionDetails[(string) $question['id']] = [
+                    'options' => $question['options'],
+                    'explanation' => $question['explanation'],
+                    'difficulty' => $question['difficulty'],
+                ];
             }
 
             start_app_session();
@@ -387,9 +778,11 @@ function handle_api_request(): void
                 array_shift($_SESSION['active_quizzes']);
             }
             $_SESSION['active_quizzes'][$attemptId] = [
+                'student_id' => $studentId,
                 'course_id' => (int) $bank['lesson']['course_id'],
                 'lesson_id' => (int) $bank['lesson']['id'],
                 'correct_options' => $correctOptions,
+                'question_details' => $questionDetails,
                 'created_at' => time(),
             ];
 
@@ -398,6 +791,7 @@ function handle_api_request(): void
                     'id' => (int) $question['id'],
                     'prompt' => $question['prompt'],
                     'options' => $question['options'],
+                    'difficulty' => $question['difficulty'],
                 ];
             }, $questions);
             json_response(['attemptId' => $attemptId, 'questions' => $publicQuestions]);
@@ -414,31 +808,49 @@ function handle_api_request(): void
             $attempt = $_SESSION['active_quizzes'][$attemptId] ?? null;
             if (
                 !is_array($attempt)
-                || !isset($attempt['course_id'], $attempt['lesson_id'], $attempt['correct_options'], $attempt['created_at'])
+                || !isset($attempt['student_id'], $attempt['course_id'], $attempt['lesson_id'], $attempt['correct_options'], $attempt['question_details'], $attempt['created_at'])
+                || (int) $attempt['student_id'] !== $studentId
                 || $attempt['created_at'] < time() - 3600
             ) {
                 unset($_SESSION['active_quizzes'][$attemptId]);
                 throw new RuntimeException('Bu sınav oturumu süresi dolmuş. Lütfen yeni bir sınav başlat.', 410);
             }
             $correctOptions = $attempt['correct_options'];
-            if (count($answers) !== count($correctOptions)) {
-                throw new InvalidArgumentException('Lütfen tüm soruları yanıtla.');
+            foreach ($answers as $questionId => $answer) {
+                if (
+                    !array_key_exists($questionId, $correctOptions)
+                    || !is_int($answer)
+                    || $answer < 0
+                    || $answer > 3
+                ) {
+                    throw new InvalidArgumentException('Bir veya daha fazla yanıt geçersiz.');
+                }
             }
 
             $correct = 0;
+            $answered = 0;
             $results = [];
             foreach ($correctOptions as $questionId => $correctOption) {
                 $answer = $answers[$questionId] ?? null;
-                if (!is_int($answer) || $answer < 0 || $answer > 3) {
-                    throw new InvalidArgumentException('Bir veya daha fazla yanıt geçersiz.');
-                }
-                $isCorrect = $answer === $correctOption;
+                $isAnswered = $answer !== null;
+                $answered += $isAnswered ? 1 : 0;
+                $isCorrect = $isAnswered && $answer === $correctOption;
                 if ($isCorrect) {
                     $correct++;
                 }
-                $results[] = ['questionId' => (int) $questionId, 'correct' => $isCorrect];
+                $details = $attempt['question_details'][$questionId];
+                $results[] = [
+                    'questionId' => (int) $questionId,
+                    'correct' => $isCorrect,
+                    'selectedOption' => $isAnswered ? $answer : null,
+                    'correctOption' => $correctOption,
+                    'correctAnswer' => $details['options'][$correctOption],
+                    'explanation' => $details['explanation'],
+                    'difficulty' => $details['difficulty'],
+                ];
             }
             $score = (int) round(($correct / count($correctOptions)) * 100);
+            $xpAwarded = 0;
             $db->beginTransaction();
             try {
                 $statement = $db->prepare('INSERT INTO quiz_attempts (student_id, course_id, score, total_questions) VALUES (?, ?, ?, ?)');
@@ -448,14 +860,34 @@ function handle_api_request(): void
                      VALUES (?, ?, ?)
                      ON DUPLICATE KEY UPDATE questions_solved = questions_solved + VALUES(questions_solved)'
                 );
-                $statement->execute([$studentId, $attempt['lesson_id'], count($correctOptions)]);
+                $statement->execute([$studentId, $attempt['lesson_id'], $answered]);
+                if ($answered > 0) {
+                    $xpAwarded = award_student_xp(
+                        $db,
+                        $studentId,
+                        (int) $attempt['lesson_id'],
+                        'quiz',
+                        'quiz:' . $attemptId,
+                        5 + $correct * 2,
+                        ['correct' => $correct, 'answered' => $answered, 'total' => count($correctOptions), 'score' => $score]
+                    );
+                }
                 $db->commit();
             } catch (Throwable $error) {
                 $db->rollBack();
                 throw $error;
             }
             unset($_SESSION['active_quizzes'][$attemptId]);
-            json_response(['score' => $score, 'correct' => $correct, 'total' => count($correctOptions), 'results' => $results]);
+            json_response([
+                'score' => $score,
+                'correct' => $correct,
+                'total' => count($correctOptions),
+                'answered' => $answered,
+                'skipped' => count($correctOptions) - $answered,
+                'results' => $results,
+                'xpAwarded' => $xpAwarded,
+                'rewards' => student_xp_summary($db, $studentId),
+            ]);
             return;
         }
 

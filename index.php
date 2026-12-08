@@ -153,6 +153,12 @@ if (isset($_GET['action'])) {
     </dialog>
 
     <dialog id="lesson-dialog" class="modal">
+        <div class="xp-celebration" role="status" aria-live="polite" hidden>
+            <div class="xp-celebration-card">
+                <span class="xp-celebration-star" aria-hidden="true">★</span>
+                <strong class="xp-celebration-amount"></strong>
+            </div>
+        </div>
         <div class="modal-card lesson-modal">
             <button class="modal-close" type="button" data-close aria-label="Kapat">×</button>
             <div id="lesson-content"></div>
@@ -160,6 +166,12 @@ if (isset($_GET['action'])) {
     </dialog>
 
     <dialog id="lesson-video-dialog" class="modal">
+        <div class="xp-celebration" role="status" aria-live="polite" hidden>
+            <div class="xp-celebration-card">
+                <span class="xp-celebration-star" aria-hidden="true">★</span>
+                <strong class="xp-celebration-amount"></strong>
+            </div>
+        </div>
         <div class="modal-card lesson-video-modal">
             <button class="modal-close" type="button" data-close aria-label="Kapat">×</button>
             <div id="lesson-video-content"></div>
@@ -178,6 +190,12 @@ if (isset($_GET['action'])) {
     </dialog>
 
     <dialog id="quiz-dialog" class="modal">
+        <div class="xp-celebration" role="status" aria-live="polite" hidden>
+            <div class="xp-celebration-card">
+                <span class="xp-celebration-star" aria-hidden="true">★</span>
+                <strong class="xp-celebration-amount"></strong>
+            </div>
+        </div>
         <div class="modal-card quiz-modal">
             <button class="modal-close" type="button" data-close aria-label="Kapat">×</button>
             <div id="quiz-content"></div>

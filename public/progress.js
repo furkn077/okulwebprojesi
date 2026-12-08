@@ -220,10 +220,19 @@ function formatDuration(seconds) {
     return remainder ? `${minutes} dk ${remainder} sn` : `${minutes} dk`;
 }
 
-function renderProgress(lessons) {
+function formatRewardDate(value) {
+    const date = new Date(String(value).replace(" ", "T"));
+    return Number.isNaN(date.getTime())
+        ? escapeHtml(value)
+        : new Intl.DateTimeFormat("tr-TR", { dateStyle: "medium" }).format(date);
+}
+
+function renderProgress(lessons, rewards) {
     const totalSeconds = lessons.reduce((sum, lesson) => sum + Number(lesson.video_seconds), 0);
     const totalQuestions = lessons.reduce((sum, lesson) => sum + Number(lesson.questions_solved), 0);
     const startedTopics = lessons.filter((lesson) => Number(lesson.video_seconds) > 0 || Number(lesson.questions_solved) > 0).length;
+    const levelProgress = Math.round((Number(rewards.xp_in_level) / 100) * 100);
+    const rewardNames = { quiz: "Konu sınavı", checkpoint: "Kısa alıştırma", video: "Video tamamlandı" };
     const courses = new Map();
     lessons.forEach((lesson) => {
         if (!courses.has(lesson.course_id)) courses.set(lesson.course_id, { ...lesson, lessons: [] });
@@ -231,6 +240,26 @@ function renderProgress(lessons) {
     });
 
     content.innerHTML = `
+        <section class="xp-panel" aria-label="Puan ve seviye">
+            <div class="xp-level-badge" aria-hidden="true">${Number(rewards.level)}</div>
+            <div class="xp-level-content">
+                <div class="eyebrow">ÖĞRENME PUANLARIN</div>
+                <h2>Seviye ${Number(rewards.level)} · ${escapeHtml(rewards.level_name)}</h2>
+                <div class="xp-progress-track" role="progressbar" aria-label="Sonraki seviyeye ilerleme" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${levelProgress}">
+                    <span style="width: ${levelProgress}%"></span>
+                </div>
+                <p>${Number(rewards.xp_in_level)} / 100 XP · Sonraki seviyeye ${Number(rewards.xp_to_next_level)} XP</p>
+            </div>
+            <strong class="xp-total">${Number(rewards.total_xp)}<small> toplam XP</small></strong>
+        </section>
+        <section class="xp-history" aria-labelledby="xp-history-title">
+            <h2 id="xp-history-title">Son kazandığın puanlar</h2>
+            ${rewards.recent_events.length ? `
+                <ul>${rewards.recent_events.map((event) => `
+                    <li><span><strong>${escapeHtml(rewardNames[event.event_type] || "Öğrenme ödülü")}</strong><small>${formatRewardDate(event.created_at)}</small></span><strong>+${Number(event.points)} XP</strong></li>
+                `).join("")}</ul>
+            ` : '<p>İlk XP puanlarını kazanmak için bir alıştırmayı tamamla veya konu sınavı çöz.</p>'}
+        </section>
         <section class="progress-summary" aria-label="Genel ilerleme">
             <article class="progress-stat"><span>Toplam video süresi</span><strong>${formatDuration(totalSeconds)}</strong><small>Tüm konu videoların</small></article>
             <article class="progress-stat"><span>Çözülen soru</span><strong>${totalQuestions}</strong><small>Tamamladığın konu sınavları</small></article>
@@ -262,7 +291,7 @@ fetch("progress.php?action=progress")
     .then(async (response) => {
         const payload = await response.json();
         if (!response.ok) throw new Error(payload.error || "İlerleme bilgileri yüklenemedi.");
-        renderProgress(payload.lessons);
+        renderProgress(payload.lessons, payload.rewards);
     })
     .catch((error) => {
         content.innerHTML = `<div class="empty-state">${escapeHtml(error.message)}</div>`;

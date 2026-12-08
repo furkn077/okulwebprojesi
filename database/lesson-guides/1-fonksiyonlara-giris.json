@@ -1,0 +1,9 @@
+{
+  "objectives": [
+    "Fonksiyonun girdi ile çıktı arasındaki eşleme kuralını açıkla.",
+    "Bir fonksiyon gösteriminde verilen girdinin çıktısını hesapla."
+  ],
+  "explanation": "Fonksiyon, tanım kümesindeki her girdiye tam olarak bir çıktı eşleyen kuraldır. Aynı çıktı birden fazla girdiye ait olabilir; önemli olan tek bir girdinin iki farklı çıktı üretmemesidir. f(x) yazımında x girdi, f(x) ise o girdinin çıktısıdır.",
+  "worked_example": "f(x) = 2x + 3 olsun. f(4) için x yerine 4 yaz: f(4) = 2 × 4 + 3 = 11. Bu nedenle 4 girdisinin çıktısı 11'dir.",
+  "common_mistake": "f(4)'ü 4 ile f sayısını çarpmak gibi yorumlama. Parantez içindeki değer, fonksiyona verilen girdidir. Ayrıca iki farklı girdinin aynı çıktıyı vermesi fonksiyon olma koşulunu bozmaz."
+}

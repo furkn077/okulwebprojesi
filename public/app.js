@@ -1,33 +1,4 @@
 const state = { user: null, courses: [], authMode: "register" };
-let videoTracking = null;
-let youtubeApiPromise = null;
-const lessonVideos = {
-    "Fonksiyonlara giriş": {
-        id: "AaGvrAjZE28",
-        title: "5dk da Fonksiyonlar Giriş - Matematik",
-        channel: "Tonguç Akademi",
-    },
-    "Fonksiyonlarda bileşke": {
-        id: "hH9rEa_3lxA",
-        title: "Bileşke Fonksiyon | Fonksiyonlar 9",
-        channel: "Rehber Matematik",
-    },
-    "Hareket ve hız": {
-        id: "g6a4DbBT0ms",
-        title: "Ortalama Sürat ve Hız Kavramı | Kuvvet ve Hareket",
-        channel: "Altuğ Güneş Fizik",
-    },
-    "Hücrenin temel yapısı": {
-        id: "vDe5hq29UKg",
-        title: "Hücre: Organel ve Yapılarla Full Tekrar",
-        channel: "Selin Hoca Biyoloji",
-    },
-    "Simple present tense": {
-        id: "nvVdIJ0las0",
-        title: "Simple Present - Grammar & Verb Tenses",
-        channel: "Ellii",
-    },
-};
 const $ = (selector) => document.querySelector(selector);
 const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (character) => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
@@ -271,38 +242,12 @@ function renderLesson(course) {
         <h2>${escapeHtml(course.title)}</h2>
         <p>${escapeHtml(course.description)}</p>
         ${course.lessons.map((lesson, index) => `
-            <article class="lesson-item">
+            <article class="lesson-item lesson-topic-row">
                 <div class="lesson-number">${index + 1}</div>
-                <div class="lesson-body">
-                    <h3>${escapeHtml(lesson.title)}</h3>
-                    <span>${Number(lesson.duration_minutes)} dk konu anlatımı</span>
-                    <div class="lesson-actions">
-                        <button class="lesson-action lesson-video-action" type="button" data-lesson-video="${index}"><span aria-hidden="true">▶</span> Ders videosuna başla</button>
-                        <button class="lesson-action lesson-quiz-action" type="button" data-lesson-quiz="${Number(lesson.id)}"><span aria-hidden="true">✓</span> Soru çözmeye başla</button>
-                    </div>
-                </div>
+                <div class="lesson-body"><h3>${escapeHtml(lesson.title)}</h3><span>${Number(lesson.duration_minutes)} dk konu anlatımı</span></div>
+                <a class="button button-dark lesson-topic-link" href="topic.php?lessonId=${Number(lesson.id)}">Konuyu aç <span aria-hidden="true">↗</span></a>
             </article>`).join("")}
         ${course.lessons.length ? "" : '<p class="empty-state">Bu ders için henüz konu eklenmemiş.</p>'}`;
-
-    $("#lesson-content").querySelectorAll("[data-lesson-video]").forEach((button) => {
-        button.addEventListener("click", () => {
-            const lesson = course.lessons[Number(button.dataset.lessonVideo)];
-            if (lesson) openLessonVideo(lesson);
-        });
-    });
-    $("#lesson-content").querySelectorAll("[data-lesson-quiz]").forEach((button) => {
-        button.addEventListener("click", () => {
-            const lesson = course.lessons.find((item) => Number(item.id) === Number(button.dataset.lessonQuiz));
-            if (!lesson) return;
-            $("#lesson-dialog").close();
-            if (!state.user) {
-                openAuth("register");
-                toast("Soru çözmek için önce ücretsiz hesap oluştur.");
-                return;
-            }
-            openQuiz(lesson.id, course.title, lesson.title);
-        });
-    });
 }
 
 function openLessonVideo(lesson) {
@@ -362,7 +307,21 @@ function loadYouTubeIframeApi() {
 }
 
 function startVideoTracking(lessonId, iframe, notes) {
-    videoTracking = { lessonId: Number(lessonId), iframe, notes, player: null, seconds: 0, active: false, timer: null, sending: false, initializing: false };
+    videoTracking = {
+        lessonId: Number(lessonId),
+        iframe,
+        notes,
+        player: null,
+        seconds: 0,
+        watchedSeconds: 0,
+        durationSeconds: 0,
+        sessionToken: null,
+        active: false,
+        timer: null,
+        flushPromise: null,
+        initializing: false,
+        completionRequested: false,
+    };
     initializeVideoTracking(videoTracking);
 }
 
@@ -374,6 +333,19 @@ function initializeVideoTracking(tracking) {
         if (videoTracking !== tracking || !iframe.isConnected || !$("#lesson-video-dialog").open) return;
         tracking.player = new youtube.Player(iframe, {
             events: {
+                onReady: async (event) => {
+                    tracking.durationSeconds = Math.floor(event.target.getDuration());
+                    if (tracking.durationSeconds < 1) return;
+                    try {
+                        const result = await api("start-video", {
+                            method: "POST",
+                            body: { lessonId: tracking.lessonId, durationSeconds: tracking.durationSeconds },
+                        });
+                        if (videoTracking === tracking) tracking.sessionToken = result.sessionToken;
+                    } catch (error) {
+                        if (videoTracking === tracking) toast(error.message);
+                    }
+                },
                 onStateChange: (event) => {
                     tracking.active = event.data === youtube.PlayerState.PLAYING;
                     if (tracking.active) {
@@ -381,9 +353,17 @@ function initializeVideoTracking(tracking) {
                             tracking.timer = window.setInterval(() => {
                                 if (state.user && tracking.active && !document.hidden && !tracking.notes.open && $("#lesson-video-dialog").open) {
                                     tracking.seconds++;
+                                    tracking.watchedSeconds++;
                                     if (tracking.seconds >= 15) flushVideoProgress(tracking);
                                 }
                             }, 1000);
+                        }
+                    } else if (event.data === youtube.PlayerState.ENDED) {
+                        if (tracking.timer) window.clearInterval(tracking.timer);
+                        tracking.timer = null;
+                        if (!tracking.completionRequested) {
+                            tracking.completionRequested = true;
+                            finishVideoTracking(tracking);
                         }
                     } else {
                         flushVideoProgress(tracking);
@@ -405,22 +385,56 @@ function pauseVideoTracking() {
 }
 
 async function flushVideoProgress(tracking) {
-    if (!tracking || !state.user || tracking.sending || tracking.seconds < 1) return;
-    tracking.sending = true;
-    try {
+    if (!tracking || !state.user || tracking.seconds < 1) return;
+    if (tracking.flushPromise) {
+        await tracking.flushPromise;
+        if (tracking.seconds > 0) await flushVideoProgress(tracking);
+        return;
+    }
+
+    tracking.flushPromise = (async () => {
         while (tracking.seconds > 0) {
             const seconds = Math.min(tracking.seconds, 120);
             tracking.seconds -= seconds;
             try {
-                await api("track-video", { method: "POST", body: { lessonId: tracking.lessonId, seconds } });
+                await api("track-video", {
+                    method: "POST",
+                    body: {
+                        lessonId: tracking.lessonId,
+                        seconds,
+                        ...(tracking.sessionToken ? { sessionToken: tracking.sessionToken } : {}),
+                    },
+                });
             } catch (error) {
                 tracking.seconds += seconds;
                 toast(error.message);
                 break;
             }
         }
+    })();
+    try {
+        await tracking.flushPromise;
     } finally {
-        tracking.sending = false;
+        tracking.flushPromise = null;
+    }
+}
+
+async function finishVideoTracking(tracking) {
+    tracking.active = false;
+    await flushVideoProgress(tracking);
+    if (!tracking.sessionToken || videoTracking !== tracking) return;
+    try {
+        const result = await api("complete-video", {
+            method: "POST",
+            body: { sessionToken: tracking.sessionToken, ended: true },
+        });
+        tracking.sessionToken = null;
+        showXpCelebration(result.xpAwarded, "#lesson-video-dialog");
+        toast(result.xpAwarded > 0
+            ? `Ders videosunu tamamladın! +${result.xpAwarded} XP kazandın.`
+            : "Ders videosunu tamamladın; bu konu için bugünkü video XP sınırına ulaştın.");
+    } catch (error) {
+        toast(error.message);
     }
 }
 
@@ -434,14 +448,18 @@ async function openCourse(id) {
     }
 }
 
-async function openQuiz(lessonId, courseTitle, lessonTitle) {
+async function openQuiz(lessonId, courseTitle, lessonTitle, questionIds = null) {
     try {
-        const { attemptId, questions } = await api("quiz", { query: `&lessonId=${encodeURIComponent(lessonId)}` });
+        const retryQuery = questionIds ? `&questionIds=${encodeURIComponent(questionIds.join(","))}` : "";
+        const { attemptId, questions } = await api("quiz", {
+            query: `&lessonId=${encodeURIComponent(lessonId)}${retryQuery}`,
+        });
         const content = $("#quiz-content");
         content.innerHTML = `
-            <div class="eyebrow">KONU SORULARI · 20 SORU</div><h2>${escapeHtml(courseTitle)} · ${escapeHtml(lessonTitle)}</h2>
+            <div class="eyebrow">KONU SORULARI · ${questions.length} SORU</div><h2>${escapeHtml(courseTitle)} · ${escapeHtml(lessonTitle)}</h2>
             <form id="quiz-form">${questions.map((question, index) => `
                 <fieldset class="quiz-question"><legend>${index + 1}. ${escapeHtml(question.prompt)}</legend>
+                    <span class="quiz-difficulty difficulty-${escapeHtml(question.difficulty)}">${question.difficulty === "easy" ? "Temel" : question.difficulty === "hard" ? "İleri" : "Orta"}</span>
                     ${question.options.map((option, optionIndex) => `<label class="quiz-option"><input type="radio" name="question-${Number(question.id)}" value="${optionIndex}" required><span>${escapeHtml(option)}</span></label>`).join("")}
                 </fieldset>`).join("")}
                 <button class="button button-dark button-full" type="submit">Sınavı tamamla <span aria-hidden="true">↗</span></button>
@@ -455,7 +473,33 @@ async function openQuiz(lessonId, courseTitle, lessonTitle) {
             });
             try {
                 const result = await api("submit-quiz", { method: "POST", body: { attemptId, answers } });
-                content.innerHTML = `<div class="eyebrow">SINAV SONUCUN</div><div class="quiz-score">${result.score}<span> / 100</span></div><h2>${result.correct} / ${result.total} doğru cevap</h2><p>${result.score >= 70 ? "Harika iş çıkardın, böyle devam et!" : "Bir kez daha gözden geçirip tekrar deneyebilirsin."}</p><button class="button button-dark button-full" type="button" data-close>Öğrenmeye devam et</button>`;
+                showXpCelebration(result.xpAwarded, "#quiz-dialog");
+                const missedQuestionIds = result.results.filter((item) => !item.correct).map((item) => item.questionId);
+                const review = result.results.map((item) => {
+                    const question = questions.find((entry) => Number(entry.id) === item.questionId);
+                    return `
+                        <article class="quiz-review-item ${item.correct ? "is-correct" : "is-incorrect"}">
+                            <h3>${escapeHtml(question.prompt)}</h3>
+                            <p><strong>Senin yanıtın:</strong> ${escapeHtml(question.options[item.selectedOption])}</p>
+                            ${item.correct ? "" : `<p><strong>Doğru yanıt:</strong> ${escapeHtml(item.correctAnswer)}</p>`}
+                            <p class="quiz-review-explanation">${escapeHtml(item.explanation)}</p>
+                        </article>`;
+                }).join("");
+                content.innerHTML = `
+                    <div class="eyebrow">SINAV SONUCUN</div>
+                    <div class="quiz-score">${result.score}<span> / 100</span></div>
+                    <h2>${result.correct} / ${result.total} doğru cevap</h2>
+                    <p>${result.score >= 70 ? "Harika iş çıkardın, böyle devam et!" : "Yanlışlarını incele ve eksik konularını pekiştir."}</p>
+                    <p class="quiz-xp-feedback">${result.xpAwarded > 0 ? `+${result.xpAwarded} XP kazandın.` : "Bu konu için bugün daha fazla sınav XP'si kazanamazsın."}</p>
+                    <section class="quiz-review" aria-label="Yanıtların ve açıklamalar">
+                        <h3>Yanıtlarını incele</h3>${review}
+                    </section>
+                    <div class="quiz-result-actions">
+                        ${missedQuestionIds.length ? '<button class="button button-light" type="button" data-retry-missed>Yanlışları tekrar çöz</button>' : ""}
+                        <button class="button button-dark" type="button" data-close>Öğrenmeye devam et</button>
+                    </div>`;
+                const retryButton = content.querySelector("[data-retry-missed]");
+                retryButton?.addEventListener("click", () => openQuiz(lessonId, courseTitle, lessonTitle, missedQuestionIds));
                 content.querySelector("[data-close]").addEventListener("click", () => $("#quiz-dialog").close());
             } catch (error) { toast(error.message); }
         });
@@ -489,30 +533,6 @@ document.querySelectorAll("[data-close]").forEach((button) => button.addEventLis
 document.querySelectorAll("dialog").forEach((dialog) => dialog.addEventListener("click", (event) => {
     if (event.target === dialog) dialog.close();
 }));
-$("#lesson-video-dialog").addEventListener("close", () => {
-    const tracking = videoTracking;
-    if (tracking) {
-        tracking.active = false;
-        if (tracking.timer) window.clearInterval(tracking.timer);
-        flushVideoProgress(tracking);
-        tracking.player?.destroy();
-    }
-    videoTracking = null;
-    $("#lesson-video-content iframe")?.remove();
-});
-window.addEventListener("pagehide", () => {
-    const tracking = videoTracking;
-    if (!tracking) return;
-    tracking.active = false;
-    if (tracking.timer) window.clearInterval(tracking.timer);
-    if (!state.user || tracking.seconds < 1) return;
-
-    const url = new URL(window.location.href);
-    url.search = "";
-    url.searchParams.set("action", "track-video");
-    const body = JSON.stringify({ lessonId: tracking.lessonId, seconds: tracking.seconds });
-    navigator.sendBeacon(url, new Blob([body], { type: "application/json" }));
-});
 $("#account-dialog").addEventListener("close", closeAccountMenu);
 document.addEventListener("click", (event) => {
     if (!$("#account-control").contains(event.target)) closeAccountMenu();
@@ -527,8 +547,12 @@ $("#auth-form").addEventListener("submit", async (event) => {
         state.user = user;
         updateHeader();
         $("#auth-dialog").close();
-        if (videoTracking) initializeVideoTracking(videoTracking);
-        if (new URLSearchParams(window.location.search).get("next") === "progress") {
+        const query = new URLSearchParams(window.location.search);
+        if (query.get("next") === "topic" && /^\d+$/.test(query.get("lessonId") || "")) {
+            window.location.href = `topic.php?lessonId=${encodeURIComponent(query.get("lessonId"))}`;
+            return;
+        }
+        if (query.get("next") === "progress") {
             window.location.href = "progress.php";
             return;
         }
@@ -573,7 +597,6 @@ api("bootstrap").then(({ user, courses }) => {
     state.courses = courses;
     updateHeader();
     renderCourses();
-    if (videoTracking) initializeVideoTracking(videoTracking);
     const query = new URLSearchParams(window.location.search);
     if (query.get("account") === "1") {
         if (state.user) openAccountView("details");

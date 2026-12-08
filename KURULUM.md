@@ -9,19 +9,27 @@ Türkçe bir online öğrenme platformu için ilk çalışan ürün iskeleti: ö
 3. **Yapay zekâ:** OpenAI uyumlu sohbet API'sine sunucu tarafı bağlantı. API anahtarı eklenince çalışır; anahtar olmadan eksik kurulum kullanıcıya açıkça bildirilir.
 4. **Sonraki geliştirme adımları:** Yönetici paneli ve yeni ders/soru ekleme, öğrenci ilerleme ekranı, parola sıfırlama, üretim ortamı güvenlik/dağıtım ayarları.
 
-## Konu soru havuzları
+## Konu dersleri ve soru havuzları
 
-Her konuya ait 40 soru `database/question-pools/<ders-id>-<konu-slug>.json` dosyasında tutulur. Her soru `prompt`, dört elemanlı `options` ve sıfır tabanlı `correct_option` alanlarını içerir. Sınav başına havuzdan rastgele 20 soru seçilir; doğru yanıt anahtarı tarayıcıya gönderilmez.
+Her konuya ait 40 soru `database/question-pools/<ders-id>-<konu-slug>.json` dosyasında tutulur. Her soru `prompt`, dört elemanlı `options`, sıfır tabanlı `correct_option`, `difficulty` (`easy`, `medium`, `hard`) ve doğru cevabı açıklayan `explanation` alanlarını içerir. Sınav başına havuzdan farklı zorluklarda 20 soru seçilir; sorular boş bırakılabilir ve doğru yanıtlarla açıklamalar yalnızca sınav gönderildikten sonra döndürülür. Kısa alıştırma da aynı konu havuzundan, oturum boyunca soruları tekrar etmeden karıştırarak sunar.
+
+Beş pilot konu için öğrenme hedefleri, anlatım, çözümlü örnek ve sık yapılan hata `database/lesson-guides/` altında tutulur. Kısa alıştırma yanıtı sunucuda doğrulanır.
 
 ## Ders videoları
 
-Her konuya atanmış YouTube video kimliği, başlığı ve kanalı `public/app.js` içindeki `lessonVideos` eşlemesinde tutulur. Videolar konu penceresinde YouTube'un gizlilik geliştirilmiş embed alanında açılır; notlar genişletildiğinde video duraklatılır, pencere kapatıldığında oynatıcı kaldırılır. YouTube'da izlemek için doğrudan bağlantı da sunulur.
+Her konuya atanmış YouTube video kimliği, başlığı ve kanalı `topic.php` içindeki video eşlemesinde tutulur. Konu sayfasında video notların üzerinde gösterilir; notlar açıldığında video duraklatılır, konu sayfasından ayrılınca oynatıcı kapanır. YouTube'da izlemek için doğrudan bağlantı da sunulur.
 
 ## Öğrenci ilerlemesi
 
 Üst menüdeki **İlerleme** sayfası her konu için izlenen video süresini ve tamamlanan sınavlardaki soru sayısını gösterir. Video süresi yalnızca kullanıcı giriş yapmışken ve video oynatılırken kaydedilir. Yeni kurulumlarda tablo `database/schema.sql` ile oluşturulur. Mevcut veritabanına bu özelliği eklemek için phpMyAdmin'de `database/lesson-progress-migration.sql` dosyasını içe aktar.
 
 Ana sayfa ve ilerleme sayfasındaki **Koyu tema** anahtarı görünüm tercihini tarayıcıda saklar; seçimin tüm sayfalarda ve sonraki ziyaretlerde uygulanır.
+
+### Öğrenme puanı ve seviyeler
+
+XP yalnızca sunucuda doğrulanan etkinliklerden verilir: sınavı bitirmek 5 XP, doğru yanıt başına 2 XP, doğru kısa alıştırma başına 5 XP ve tamamlanan video başına 10 XP. Bir video ödülü için YouTube oynatıcısı sona ulaşmalı ve oturumda videonun en az %90'ı aktif izlenmiş olmalıdır. Her konu ve ödül türü için günde en fazla üç etkinlik puan getirir; ilk etkinlik tam, sonraki tamamlamalar yarım puan verir. Her 100 toplam XP yeni bir seviye açar. Puan geçmişi öğrenciye özeldir ve geriye dönük mevcut izleme/sınav kayıtlarından puan üretilmez.
+
+Yeni veritabanlarında XP tablosu `database/schema.sql` ile oluşturulur. Mevcut kurulumlarda phpMyAdmin üzerinden `database/learning-rewards-migration.sql` dosyasını içe aktar. Aynı migration tekrar çalıştırılabilir.
 
 ## Gereksinimler
 

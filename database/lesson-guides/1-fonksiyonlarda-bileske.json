@@ -1,0 +1,9 @@
+{
+  "objectives": [
+    "f∘g gösteriminde hangi fonksiyonun önce uygulandığını belirle.",
+    "Sayısal ve cebirsel bileşke fonksiyonları hesapla."
+  ],
+  "explanation": "Bileşke fonksiyon, bir fonksiyonun çıktısını başka bir fonksiyonun girdisi yapar. (f∘g)(x) = f(g(x)) olduğundan önce g, sonra f uygulanır. İşlem sırası önemlidir; genel olarak f∘g ile g∘f aynı sonucu vermez.",
+  "worked_example": "f(x) = 2x + 1 ve g(x) = x - 3 olsun. (f∘g)(4) için önce g(4) = 1 bulunur. Ardından f(1) = 2 × 1 + 1 = 3 hesaplanır.",
+  "common_mistake": "f∘g işlemini soldan başlayıp önce f'yi uygulamak sanma. İçteki fonksiyon g önce çalışır. Cebirsel ifadede de g(x)'i f'nin her x gördüğü yere yerleştir."
+}

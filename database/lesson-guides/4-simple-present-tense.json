@@ -1,0 +1,9 @@
+{
+  "objectives": [
+    "Simple present zamanını alışkanlık ve genel doğrular için kullan.",
+    "He/she/it öznesinde fiil eklerini, do/does soru ve olumsuz yapısını uygula."
+  ],
+  "explanation": "Simple present alışkanlıkları, rutinleri ve genel doğruları anlatır. I/you/we/they ile fiilin yalın hâli kullanılır. He/she/it ile fiile genellikle -s veya -es eklenir. Olumsuz ve soru cümlelerinde do/does yardımcı fiili gelir; does kullanıldığında ana fiil yalın hâle döner.",
+  "worked_example": "Mina studies every evening. Mina için he/she/it kuralı geçerlidir ve study → studies olur. Olumsuz biçimi Mina doesn't study every evening şeklindedir; doesn't sonrasında study yalın kalır.",
+  "common_mistake": "Doesn't veya does ile birlikte ana fiile tekrar -s ekleme. 'She doesn't studies' yanlış, 'She doesn't study' doğrudur. Soru biçiminde de 'Does she work?' kullanılır."
+}
